@@ -272,7 +272,6 @@ define void @_assignSeed () {
           isPrivate: node.isPrivate,
           isDeclaration: node.isDeclaration,
           isExtern: node.isExtern,
-          freedPindex: new Set(),
           isAsync: node?.isAsync,
         };
 
@@ -406,8 +405,7 @@ define void @_assignSeed () {
           isPrivate: node.isPrivate,
           isDeclaration: node.isDeclaration,
           isExtern: node.isExtern,
-          freedPindex: new Set(),
-          isAsync: node?.isAsync,
+          isAsync: node?.isAsync
         };
 
         this.IRB.setFunction(`${node.name}`, data, node);
@@ -550,9 +548,13 @@ define void @_assignSeed () {
 
         this.IRB.emit(`store ${t.llvmType} ${t.ptr}, ptr ${gName}`);
       } else {
-        this.IRB.emit(`${lName} = alloca ${t.llvmType}`);
+        this.IRB.emitAlloca(lName, t.llvmType);
 
         this.IRB.emit(`store ${t.llvmType} ${t.ptr}, ptr ${lName}`);
+
+        if (t.type === "string" && !t.isList) {
+          this.IRB.ownString(lName); // ternary string result is +1
+        }
       }
 
       this.IRB.setVar(
@@ -623,10 +625,16 @@ define void @_assignSeed () {
       return this.variable.variableReference(normalisedNode);
     }
 
-    if (isTernary) {
-      this.ternary.ternary(node.expression);
+        if (isTernary) {
+      const t = this.ternary.ternary(node.expression);
+
+      // result is discarded so we release an owned string result
+      if (t.type === "string" && !t.isList && t.isTemp) {
+        this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.IRB.emit(`call void @zen_release(ptr ${t.ptr})`);
+      }
       return;
-    }
+        }
 
     if (isMemberAssign) {
       // inside redirect ro map assign

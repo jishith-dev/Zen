@@ -29,6 +29,7 @@ export class Loop {
     const updateLabel = this.IRB.newLabel("loopUpdate");
 
     this.IRB.loopStack.push({
+      ownedDepth: this.IRB.ownedStack.length,
       breakLabel: endLabel,
       continueLabel: updateLabel,
     });
@@ -85,6 +86,7 @@ export class Loop {
     }
 
     this.IRB.loopBlockTerminated = true;
+    this.IRB.releaseOwned(loop.ownedDepth);
     this.IRB.emit(`br label %${loop.breakLabel}`);
   }
 
@@ -96,6 +98,7 @@ export class Loop {
     }
 
     this.IRB.loopIterationSkipped = true;
+    this.IRB.releaseOwned(loop.ownedDepth);
     this.IRB.emit(`br label %${loop.continueLabel}`);
   }
 
@@ -112,6 +115,7 @@ export class Loop {
     const endLabel = this.IRB.newLabel("whileEnd");
 
     this.IRB.loopStack.push({
+      ownedDepth: this.IRB.ownedStack.length,
       breakLabel: endLabel,
       continueLabel: condLabel,
     });
@@ -159,6 +163,7 @@ export class Loop {
     const endLabel = this.IRB.newLabel("doWhileEnd");
 
     this.IRB.loopStack.push({
+      ownedDepth: this.IRB.ownedStack.length,
       breakLabel: endLabel,
       continueLabel: condLabel,
     });
@@ -207,6 +212,7 @@ export class Loop {
     const incLabel = this.IRB.newLabel("arr_inc");
 
     this.IRB.loopStack.push({
+      ownedDepth: this.IRB.ownedStack.length,
       breakLabel: endLabel,
       continueLabel: incLabel,
     });

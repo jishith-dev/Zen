@@ -234,13 +234,12 @@ export class Struct {
 
     let ptr;
     let isRet = false;
-    let ownerId;
 
     if (value?.type === "STRUCT_LITERAL") {
       this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`);
 
       if (structName === "Map") {
-        // Map manages its own storage — don't pre-allocate/init, just take the returned ptr
+        
         const result = this.IRB.emitStructLiteral(
           structName,
           value,
@@ -268,8 +267,6 @@ export class Struct {
       }
 
       this.IRB.emitExpr(expr);
-
-      ownerId = expr?.ownerId;
 
       const needAllocate = expr.type !== "Map";
 
@@ -315,14 +312,8 @@ export class Struct {
         isGlobal: globalScope,
         isVarRef: true,
         needsLoad: true,
-        isRet,
-        ownerId,
+        isRet
       }),
-    );
-
-    this.IRB.inheritFreedFields(
-      this.IRB.getVar(varName),
-      value && value.type !== "STRUCT_LITERAL" ? value : null,
     );
   }
 
@@ -455,13 +446,6 @@ export class Struct {
     }
 
     this.IRB.emitExpr(value);
-
-    if (typeof base === "string" && variable?.freedFields) {
-  const key = [...fields, lastField].join(".");
-  for (const k of [...variable.freedFields]) {
-    if (k === key || k.startsWith(key + ".")) variable.freedFields.delete(k);
-  }
-    }
 
     const rhs = value;
 

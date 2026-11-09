@@ -69,6 +69,8 @@ export class ZenString {
 
       this.IRB.emit(`${t} = call i32 @strlen(ptr ${expr.ptr})`);
 
+      this.IRB.cleanupBuiltinStringTemps([expr]);
+
       finalPtr = t;
     }
 

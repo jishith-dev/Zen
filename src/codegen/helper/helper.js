@@ -52,13 +52,8 @@ export class IRBuilder {
     this.returnCount = 0;
     this.returnTypes = [];
 
-    this.nextOwnerId = 1;
-    this.freedOwners = new Set();
-
     this.reactiveMap = new Map();
     this.dependents = new Map();
-
-    this.freedMap = new Map();
 
     this.errors = [];
     this.hadError = false;
@@ -71,12 +66,8 @@ export class IRBuilder {
     this.threadCtxCounter = 0;
 
     this.runtimeStack = [];
-    this.aliasFreedSet = new Set();
 
     this.JsonParseMap = new Map();
-
-    this.freedVars = [new Set()];
-    this.freedFields = new Map();
 
     this.cachedStrings = new Map();
 
@@ -106,6 +97,9 @@ export class IRBuilder {
     this.loopStack = [];
     this.loopBlockTerminated = false;
     this.loopIterationSkipped = false;
+
+    this.ownedStack = []; // per scope: stack slots of string locals it owns
+    this.fnDepthStack = []; // scope depth where each function's body starts
 
     this.diagnosticMode = true;
     this.DEBUG_IR = false; // debug mode
@@ -154,10 +148,6 @@ export class IRBuilder {
     }
 
     return name;
-  }
-
-  genOwnerId() {
-    return this.nextOwnerId++;
   }
 
   hasPath(from, target, visited = new Set()) {
@@ -510,15 +500,6 @@ export class IRBuilder {
     };
   }
 
-  /* getFunction(name, node) {
-    if (this.functions.has(name)) {
-      return this.functions.get(name);
-    }
-
-    this.emitError("ReferenceError", `Function '${name}' is not defined`, node);
-  }
-*/
-
   getFunction(name, node) {
     if (this.functions.has(name)) {
       const fn = this.functions.get(name);
@@ -754,8 +735,6 @@ export class IRBuilder {
     isReactive,
     isListAccess,
     isRet,
-    ownerId,
-    pIndex,
     isCompileConstant,
     value,
   }) {
@@ -785,8 +764,6 @@ export class IRBuilder {
       isReactive,
       isListAccess,
       isRet,
-      ownerId,
-      pIndex,
       isCompileConstant,
       value,
     };
@@ -909,12 +886,56 @@ export class IRBuilder {
 
   enterScope() {
     this.symbolTable.push(new Map());
-    this.freedVars.push(new Set());
+    this.ownedStack.push([]);
   }
 
   exitScope() {
     this.symbolTable.pop();
-    this.freedVars.pop();
+    this.ownedStack.pop();
+  }
+
+    ownString(slot) {
+    const top = this.ownedStack[this.ownedStack.length - 1];
+    if (top) top.push(slot);
+  }
+
+  isOwnedString(slot) {
+    return this.ownedStack.some((list) => list.includes(slot));
+  }
+
+  releaseOwned(fromDepth, skipSlot = null) {
+    for (let i = this.ownedStack.length - 1; i >= fromDepth; i--) {
+      const list = this.ownedStack[i];
+      for (let j = list.length - 1; j >= 0; j--) {
+        if (list[j] === skipSlot) continue;
+        this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        const t = this.newTemp();
+        this.emit(`${t} = load ptr, ptr ${list[j]}`);
+        this.emit(`call void @zen_release(ptr ${t})`);
+      }
+    }
+  }
+
+  releaseTopScope() {
+    const buf = this.getActiveFunction()?.body ?? this.locals;
+    if (!buf) return;
+    const last = String(buf[buf.length - 1] ?? "").trim().split("\n").pop().trim();
+    if (last.startsWith("ret ") || last.startsWith("br ") || last === "unreachable") return;
+    this.releaseOwned(this.ownedStack.length - 1);
+  }
+
+  emitReturnReleases(expr) {
+    const depth = this.fnDepthStack[this.fnDepthStack.length - 1] ?? 0;
+    let skipSlot = null;
+    if (expr?.type === "string" && !expr.isList && expr.isVarRef) {
+      if (this.isOwnedString(expr.addr)) {
+        skipSlot = expr.addr; // returning a local: its reference moves out
+      } else {
+        this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+        this.emit(`call void @zen_retain(ptr ${expr.ptr})`); // param/global: caller gets its own
+      }
+    }
+    this.releaseOwned(depth, skipSlot);
   }
 
   hasVar(name) {
@@ -1261,8 +1282,7 @@ export class IRBuilder {
           generic: { generic: p.type.generic },
           llvmType: "ptr",
           isList: true,
-          isConstant: p.isConstant,
-          pIndex: i,
+          isConstant: p.isConstant
         });
 
         continue;
@@ -1365,64 +1385,44 @@ export class IRBuilder {
   }
 
   newGlobalString(str) {
-    this.declareOneTime("_str_dup", "declare ptr @_str_dup(ptr)");
+  this.declareOneTime("_str_dup", "declare ptr @_str_dup(ptr)");
 
-    if (this.cachedStrings.has(str)) {
-      const cached = this.cachedStrings.get(str);
+  let cached = this.cachedStrings.get(str);
 
-      const tmp = this.newTemp();
-      const value = this.newTemp();
-
-      const ir = `getelementptr inbounds [${cached.len} x i8], ptr ${cached.globalName}, i64 0, i64 0`;
-
-      this.emit(`${tmp} = ${ir}`);
-
-      this.emit(`${value} = call ptr @_str_dup(ptr ${tmp})`);
-
-      return {
-        name: value,
-        ir,
-        local: [],
-        global: [],
-        rawStr: str,
-        symbol: cached.globalName,
-      };
-    }
-
-    const escaped = this.escapeLLVMString(str);
-
+  if (!cached) {
     const globalName = this.strTemp();
-
     const len = this.utf8LenWithNull(str);
+    const escaped = this.escapeLLVMString(str);
 
     this.globals.push(
       `${globalName} = private unnamed_addr constant ` +
         `[${len} x i8] c"${escaped}\\00"`,
     );
 
-    const tmp = this.newTemp();
-    const value = this.newTemp();
-
-    const ir = `getelementptr inbounds [${len} x i8], ptr ${globalName}, i64 0, i64 0`;
-
-    this.emit(`${tmp} = ${ir}`);
-
-    this.emit(`${value} = call ptr @_str_dup(ptr ${tmp})`);
-
     // cache ONLY global data
-    this.cachedStrings.set(str, {
-      globalName,
-      len,
-    });
+    cached = { globalName, len };
+    this.cachedStrings.set(str, cached);
+  }
 
-    return {
-      name: value,
-      ir,
-      local: [],
-      global: [],
-      rawStr: str,
-      symbol: globalName,
-    };
+  const tmp = this.newTemp();
+  const value = this.newTemp();
+
+  const ir = `getelementptr inbounds [${cached.len} x i8], ptr ${cached.globalName}, i64 0, i64 0`;
+
+  return {
+    name: value,
+    ir,
+    local: [`${tmp} = ${ir}`, `${value} = call ptr @_str_dup(ptr ${tmp})`],
+    global: [],
+    rawStr: str,
+    symbol: cached.globalName,
+  };
+  }
+
+  newGlobalStringEmit(str) {
+  const data = this.newGlobalString(str);
+  this.emit(data.local.join("\n"));
+  return data;
   }
 
   validateCallArgs(fn, args, isRest, restIndex = null, node) {
@@ -2736,7 +2736,7 @@ entry:
     this.declareOneTime("zen_map_new", "declare ptr @_zen_map_new()");
 
     for (const prop of mapLiteral.properties) {
-      const keyPtr = this.newGlobalString(prop.key);
+      const keyPtr = this.newGlobalStringEmit(prop.key);
 
       // NESTED MAP
       if (prop.value.type === "STRUCT_LITERAL") {
@@ -2908,9 +2908,7 @@ entry:
     listPtr,
     object,
     field,
-    node,
-    fromMap = false,
-    freeField = null,
+    node
   ) {
     const ARITY = { push: 1, removeAt: 1, contains: 1, indexOf: 1, remove: 1 };
     const need = ARITY[field];
@@ -3396,7 +3394,7 @@ entry:
           this.emitExpr(sep);
           sepPtr = sep.ptr;
         } else {
-          sepPtr = this.newGlobalString("").name;
+          sepPtr = this.newGlobalStringEmit("").name;
         }
 
         const val = this.newTemp();
@@ -3413,107 +3411,6 @@ entry:
           global: [],
         };
       }
-
-      case "free": {
-        this.declareOneTime(
-          "zen_list_free",
-          "declare void @_zen_list_free(ptr)",
-        );
-
-        if (node.object.type === "MEMBER_ACCESS") {
-  const { base, fields } = this.resolveMemberChain(node.object);
-
-  const isThis = base.type === "THIS";
-
-if (!object.slotPtr || (base.type !== "variable" && !isThis)) {
-  this.emitError(
-    "MemoryError",
-    "free() can only be called on an owning variable or struct field",
-    node,
-  );
-}
-
-this.emit(`call void @_zen_list_free(ptr ${listPtr})`);
-this.emit(`store ptr null, ptr ${object.slotPtr}`);
-
-if (!isThis) {
-  const rootSym = this.getVar(base.name);
-  (rootSym.freedFields ??= new Set()).add(fields.join("."));
-}
-
-  return {
-    ptr: null,
-    type: "void",
-    llvmType: "void",
-    local: [],
-    global: [],
-    isFreed: true,
-  };
-        }
-
-        if (!fromMap) {
-          this.emit(`call void @_zen_list_free(ptr ${listPtr})`);
-          this.emit(`store ptr null, ptr ${object.ptr}`);
-
-          this.freedVars[this.freedVars.length - 1].add(node.object.name);
-        } else {
-          // map inside list
-
-          this.declareOneTime(
-            "zen_map_remove",
-            "declare void @_zen_map_remove(ptr, ptr)",
-          );
-
-          let key;
-          if (freeField) {
-            key = this.newGlobalString(freeField);
-          }
-          const t = this.newTemp();
-          this.emit(`${t} = load ptr, ptr ${object.basePtr}`);
-          this.emit(`call void @_zen_map_remove(ptr ${t}, ptr ${key.name})`);
-
-          if (!this.freedFields.has(object.name)) {
-            this.freedFields.set(object.name, new Set());
-            this.freedFields.get(object.name).add(freeField);
-          }
-
-          const meta = this.maps.get(object.name);
-          meta[freeField].freed = true;
-          meta[freeField].freedAt = freeField;
-        }
-
-        if (node.object.type !== "variable") {
-          this.emitError(
-            "MemoryError",
-            "free() can only be called on an owning variable",
-            node,
-          );
-        }
-
-        const sym = this.getVar(node.object.name);
-
-        if (sym.ownerId !== undefined) {
-          this.freedOwners.add(sym.ownerId);
-        }
-        sym.isFreed = true;
-
-        if (sym.fromParam && sym.pIndex !== undefined) {
-          this.functions
-            .get(this.currentFunction.name)
-            .freedPindex.add(sym.pIndex);
-        }
-
-        return {
-          ptr: null,
-          type: "void",
-          llvmType: "void",
-          local: [],
-          global: [],
-          isFreed: true,
-        };
-      }
-
-      // new
 
       case "remove": {
         const expType = object.generic?.generic?.type;
@@ -4456,16 +4353,6 @@ if (!isThis) {
       );
     }
 
-    const currentFreed = this.freedVars[this.freedVars.length - 1];
-
-    if (currentFreed.has(object.name)) {
-      this.emitError(
-        "MemoryError",
-        `'${object.name}' has already been freed and cannot be used`,
-        node,
-      );
-    }
-
     if (
       structName === "Json" &&
       methodName !== "parse" &&
@@ -4562,52 +4449,8 @@ if (!isThis) {
       }
     }
 
-    let ownerId;
-
-    if (this.hasVar(object?.name)) {
-      const receiverVar = this.getVar(object.name);
-
-      if (receiverVar.ownerId === undefined) {
-        receiverVar.ownerId = this.genOwnerId();
-      }
-
-      ownerId = receiverVar.ownerId;
-    } else {
-      ownerId = object?.ownerId ?? this.genOwnerId();
-    }
-
-    if (currentFreed.has(object.name)) {
-      this.emitError(
-        "MemoryError",
-        `'${object.name}' has already been freed and cannot be used`,
-        node,
-      );
-    }
-
-    if (this.hasVar(object?.name)) {
-      const receiverVar = this.getVar(object.name);
-
-      if (
-        (receiverVar.ownerId !== undefined &&
-          this.freedOwners.has(receiverVar.ownerId)) ||
-        receiverVar.isFreed
-      ) {
-        this.emitError(
-          "MemoryError",
-          `use-after-free: '${object.name}' is no longer valid`,
-          node,
-        );
-      }
-    }
-
     if (methodName === "parse") {
       this.JsonParseMap.set(object.name, true);
-      currentFreed.delete(object.name);
-    }
-
-    if (methodName === "free") {
-      currentFreed.add(object.name);
-      this.freedOwners.add(ownerId);
     }
 
     const isStruct = this.hasStruct(method.returnType);
@@ -4677,7 +4520,7 @@ if (!isThis) {
     );
 
     const freeTempArgs = () => {
-  if (method.retainsArgs || !tempStrArgs.length) return;
+  if (!tempStrArgs.length) return;
   this.declareOneTime(
     "_zen_string_free",
     "declare void @_zen_string_free(ptr)",
@@ -4702,8 +4545,7 @@ if (!isThis) {
         local,
         global,
         isVarRef: false,
-        needsLoad: false,
-        ownerId,
+        needsLoad: false
       };
     }
 
@@ -4719,8 +4561,7 @@ if (!isThis) {
         local,
         global,
         isVarRef: false,
-        needsLoad: false,
-        ownerId,
+        needsLoad: false
       };
     }
 
@@ -4746,8 +4587,7 @@ if (!isThis) {
         needsLoad: false,
         isDirectCall: true,
         isList: true,
-        generic: normalizedGeneric,
-        ownerId,
+        generic: normalizedGeneric
       };
     }
 
@@ -4765,8 +4605,7 @@ if (!isThis) {
         isVarRef: false,
         needsLoad: false,
         isDirectCall: true,
-        isList: true,
-        ownerId,
+        isList: true
       };
     }
 
@@ -4777,8 +4616,7 @@ if (!isThis) {
       local,
       global,
       isVarRef: false,
-      isStruct,
-      ownerId: method.returnsOwned ? this.genOwnerId() : ownerId,
+      isStruct
     };
   }
 
@@ -4789,17 +4627,6 @@ if (!isThis) {
       this.emitError(
         "ReferenceError",
         `'${structName}' has no property '${propName}'`,
-        node,
-      );
-    }
-
-    const currentFreed = this.freedVars[this.freedVars.length - 1];
-
-    // Use-after-free
-    if (currentFreed.has(object.name)) {
-      this.emitError(
-        "MemoryError",
-        `'${object.name}' has already been freed and cannot be used`,
         node,
       );
     }
@@ -5230,80 +5057,6 @@ if (!isThis) {
     return { generic, type: first.deepestType, depth: first.depth + 1 };
   }
 
-  handleStringFree(object, node) {
-  this.declareOneTime(
-    "_zen_string_free",
-    "declare void @_zen_string_free(ptr)",
-  );
-
-  // struct field: a.name.free()
-  if (node.object.type === "MEMBER_ACCESS") {
-    const { base, fields } = this.resolveMemberChain(node.object);
-
-    if (!object.addr || base.type !== "variable") {
-      this.emitError(
-        "MemoryError",
-        "free() can only be called on an owning variable or struct field",
-        node,
-      );
-    }
-
-    this.emit(`call void @_zen_string_free(ptr ${object.ptr})`);
-    this.emit(`store ptr null, ptr ${object.addr}`);
-
-    
-    const rootSym = this.getVar(base.name);
-(rootSym.freedFields ??= new Set()).add(fields.join("."));
-
-    return {
-      ptr: null,
-      type: "void",
-      llvmType: "void",
-      local: [],
-      global: [],
-      isFreed: true,
-    };
-  }
-
-  if (node.object.type !== "variable") {
-    this.emitError(
-      "MemoryError",
-      "free() can only be called on an owning variable",
-      node,
-    );
-  }
-
-  const sym = this.getVar(node.object.name);
-
-  let v = this.newTemp();
-
-  if (object.needsLoad) {
-    this.emit(`${v} = load ptr, ptr ${object.ptr}`);
-  } else {
-    v = object.ptr;
-  }
-
-  this.emit(`call void @_zen_string_free(ptr ${v})`);
-
-  if (sym.ownerId !== undefined) {
-    this.freedOwners.add(sym.ownerId);
-  }
-  sym.isFreed = true;
-
-  if (sym.fromParam && sym.pIndex !== undefined) {
-    this.functions.get(this.currentFunction.name).freedPindex.add(sym.pIndex);
-  }
-
-  return {
-    ptr: null,
-    type: "void",
-    llvmType: "void",
-    local: [],
-    global: [],
-    isFreed: true,
-  };
-  }
-
   cleanupBuiltinStringTemps(args) {
     for (const a of args || []) {
       if (a.type === "string" && (a.isTemp || a?.kind === "literal")) {
@@ -5448,25 +5201,6 @@ if (!isThis) {
     return { ctx, trampolineName };
   }
 
-  inheritFreedFields(dstSym, valueNode) {
-  const out = new Set();
-
-  if (valueNode?.type === "variable" && this.hasVar(valueNode.name)) {
-    for (const k of this.getVar(valueNode.name).freedFields ?? []) out.add(k);
-  } else if (valueNode?.type === "MEMBER_ACCESS") {
-    // `a = c.inner`: copy keys under that path, with the prefix stripped
-    const { base, fields } = this.resolveMemberChain(valueNode);
-    if (base.type === "variable" && this.hasVar(base.name)) {
-      const prefix = fields.join(".") + ".";
-      for (const k of this.getVar(base.name).freedFields ?? []) {
-        if (k.startsWith(prefix)) out.add(k.slice(prefix.length));
-      }
-    }
-  }
-
-  dstSym.freedFields = out;
-  }
-
   applyFieldInitializers(ptr, structName, structInfo) {
     for (const field of structInfo.layout) {
       const fieldPtr = this.newTemp();
@@ -5521,7 +5255,7 @@ if (!isThis) {
         }
 
         if (field.type === "string") {
-          const empty = this.newGlobalString("");
+          const empty = this.newGlobalStringEmit("");
 
           this.emit(`store ptr ${empty.name}, ptr ${fieldPtr}`);
 

@@ -240,11 +240,6 @@ void _zen_map_free_internal(ZenMap *map) {
   free(map);
 }
 
-void _zen_map_free(ZenMap *map) {
-  _zen_map_check_alive(map);
-  _zen_map_free_internal(map);
-}
-
 int zen_map_get_type(ZenMap *map, char *key) { return _zen_map_get_entry(map, key)->type; }
 
 void zen_map_set_int(ZenMap *map, char *key, int value) {

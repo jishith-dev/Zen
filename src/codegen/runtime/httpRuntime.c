@@ -1,5 +1,5 @@
-// w_httpRuntime.c
-
+// httpRuntime.c
+#include "zenArc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -544,24 +544,27 @@ void _httpRequest_sendFile(HttpRequest *req, const char *path, const char *conte
   free(buf);
 }
 
-const char *_httpRequest_method(HttpRequest *req) {
-  return (req && req->method) ? req->method : "";
+char *_httpRequest_method(HttpRequest *req) {
+  return zen_string_new((req && req->method) ? req->method : "");
 }
-const char *_httpRequest_path(HttpRequest *req) { return (req && req->path) ? req->path : ""; }
-const char *_httpRequest_body(HttpRequest *req) { return (req && req->body) ? req->body : ""; }
 
-const char *_httpRequest_getHeader(HttpRequest *req, const char *name) {
-  static char value[4096];
+char *_httpRequest_path(HttpRequest *req) {
+  return zen_string_new((req && req->path) ? req->path : "");
+}
 
+char *_httpRequest_body(HttpRequest *req) {
+  return zen_string_new((req && req->body) ? req->body : "");
+}
+
+char *_httpRequest_getHeader(HttpRequest *req, const char *name) {
+  char value[4096];
   value[0] = '\0';
 
-  if (!req || !name || !req->requestHeaders) {
-    return value;
+  if (req && name && req->requestHeaders) {
+    findHeaderValue(req->requestHeaders, req->requestHeadersLen, name, value, sizeof(value));
   }
 
-  findHeaderValue(req->requestHeaders, req->requestHeadersLen, name, value, sizeof(value));
-
-  return value;
+  return zen_string_new(value);
 }
 
 void _httpRequest_discard(HttpRequest *req) {

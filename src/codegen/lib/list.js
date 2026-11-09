@@ -21,7 +21,6 @@ export class ZenList {
     );
 
     const name = node.name;
-    let ownerId;
 
     this.IRB.guardGlobal(name, node);
 
@@ -244,16 +243,6 @@ export class ZenList {
     if (!isLiteralList && node.value) {
       const expr = this.expr.handleExpression(node.value);
 
-      ownerId = expr?.ownerId;
-
-      if (expr?.isFreed) {
-        this.IRB.emitError(
-          "MemoryError",
-          `use-after-free: '${node.name}' is no longer valid`,
-          node,
-        );
-      }
-
       const isValidList = expr.isList;
 
       if (!isValidList) {
@@ -308,7 +297,6 @@ export class ZenList {
 
     // REAL LIST LITERAL
     else {
-      ownerId = this.IRB.genOwnerId();
       const listTemp = this.IRB.newTemp();
 
       this.IRB.emit(
@@ -422,8 +410,7 @@ export class ZenList {
         isList: true,
         isGlobal: globalScope,
         isConstant: node.isConstant,
-        needsLoad: true,
-        ownerId,
+        needsLoad: true
       }),
     );
   }

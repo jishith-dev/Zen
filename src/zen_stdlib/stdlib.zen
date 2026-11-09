@@ -418,13 +418,11 @@ fn upperCase(string s) string {
         if (code >= asciiToInt("a") && code <= asciiToInt("z")) {
             string converted = intToAscii(code - 32)
             out = out + converted
-            converted.free()
         } else {
             out = out + c
         }
 
         i = i + 1
-        c.free()
     }
 
     return out
@@ -444,13 +442,11 @@ fn lowerCase(string s) string {
         if (code >= asciiToInt("A") && code <= asciiToInt("Z")) {
             string converted = intToAscii(code + 32)
             out = out + converted
-            converted.free()
         } else {
             out = out + c
         }
 
         i = i + 1
-        c.free()
     }
 
     return out
@@ -556,7 +552,6 @@ fn splitAt(string s, string delim, int target) string {
             if (k == target) return temp
 
             k = k + 1
-            temp.free()
             temp = ""
             i = i + dlen
         } else {
@@ -566,8 +561,6 @@ fn splitAt(string s, string delim, int target) string {
     }
 
     if (k == target) return temp
-
-    temp.free()
     return ""
 }
 

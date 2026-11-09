@@ -1,3 +1,4 @@
+#include "zenArc.h"
 #include <curl/curl.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -16,7 +17,7 @@ static void http_error(const char *type, const char *msg) {
 
 void _http_freeResponse(char *ptr) {
   if (ptr)
-    free(ptr);
+    zen_release(ptr);
 }
 
 char *_http_urlEncode(const char *str) {
@@ -36,7 +37,7 @@ char *_http_urlEncode(const char *str) {
     }
   }
 
-  char *out = malloc(len + 1);
+  char *out = zen_string_alloc(len);
   if (!out)
     http_error("MemoryError", "Failed to allocate memory for URL encode");
 
@@ -61,7 +62,7 @@ char *_http_urlDecode(const char *str) {
     return NULL;
 
   size_t len = strlen(str);
-  char *out = malloc(len + 1);
+  char *out = zen_string_alloc(len);
   if (!out)
     http_error("MemoryError", "Failed to allocate memory for URL decode");
 
@@ -239,7 +240,9 @@ static char *zen_request(const char *method, const char *url, const char *body,
   curl_easy_cleanup(curl);
 
   last_body_len = buf.len;
-  return buf.data;
+  char *out = zen_string_new_len(buf.data, buf.len);
+  free(buf.data);
+  return out;
 }
 
 const char *_http_get(const char *url) { return zen_request("GET", url, NULL, NULL); }
@@ -258,7 +261,7 @@ void *_http_getProgress(const char *url, void (*callback)(long, long)) {
     _zen_list_push(list, &b);
   }
 
-  free(body);
+  zen_release(body);
   return list;
 }
 

@@ -671,7 +671,7 @@ ZenJson *_zen_json_arrayGetArray(ZenJson *arr, int index) {
   return v;
 }
 
-void _zen_json_free(ZenJson *j) {
+static void _zen_json_free(ZenJson *j) {
   if (!j)
     return;
 

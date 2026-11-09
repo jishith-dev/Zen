@@ -101,6 +101,7 @@ export class ZenSys {
       local: [],
       global: [],
       postOrPrefix: false,
+      isTemp: returnType === "string"
     };
   }
 }

@@ -66,24 +66,6 @@ new_data.setString("name", "Abhi")
 screen(data.getString("name"))
 screen(new_data.getString("name"))
 
-
-# Memory semantics
-
-// Heap-owned objects should be released with .free() when required.
-// Using an object after free is a compile time error where Zen can
-// prove the invalid usage.
-//
-// zen info global <struct>
-// can be used to inspect whether a builtin struct exposes .free().
-
-string userName = "Jishith"
-
-userName.free()
-
-// screen(userName)
-// use-after-free is a compile time error
-
-
 # Explicit pointer allocation
 
 extern fn malloc(int size) Ptr
@@ -94,13 +76,10 @@ p.storeInt(1000)
 
 screen(p.loadInt())
 
-p.free()
-
 
 # Temporary memory
 
 // Temporary heap values are managed internally by Zen where applicable.
-// String literals used directly do not require manual free.
 
 screen("Hello world")
 

@@ -91,6 +91,7 @@ export class ZenFileSystem {
       internalType: isListRet ? "List" : undefined,
       retGeneric: isListRet ? elemType : undefined,
       generic: isListRet ? { type: "List", generic: { type: elemType } } : null,
+      isTemp: !isListRet && returnType === "string"
     };
   }
 }

@@ -123,6 +123,7 @@ export class HandleFunction {
     // bare return without 'return'
     if (node.value.length === 0) {
       this.haveBareRet = true;
+      this.IRB.emitReturnReleases(null);
       this.IRB.emit(`ret void`);
       this.hasRet = false;
       return;
@@ -186,6 +187,7 @@ export class HandleFunction {
     this.IRB.getActiveFunction().hasReturn = true;
 
     if (funcType === "void") {
+      this.IRB.emitReturnReleases(null);
       this.IRB.emit("ret void");
       return;
     }
@@ -344,7 +346,7 @@ export class HandleFunction {
       this.IRB.emit(`ret ptr ${value}`);
       return;
     }
-
+    this.IRB.emitReturnReleases(expr);
     this.IRB.emit(`ret ${expr.llvmType} ${expr.ptr}`);
   }
 
@@ -518,6 +520,7 @@ export class HandleFunction {
     }
 
     this.IRB.enterScope();
+    this.IRB.fnDepthStack.push(this.IRB.ownedStack.length);
 
     // do not make function signature if it's auto
     if (returnType !== "auto") {
@@ -555,9 +558,7 @@ export class HandleFunction {
             isGlobal: false,
             isList: true,
             fromParam: true,
-            needsLoad: false,
-            pIndex: p.pIndex,
-            ownerId: this.IRB.genOwnerId(),
+            needsLoad: false
           }),
         );
       } else if (p?.isMethod) {
@@ -747,6 +748,7 @@ export class HandleFunction {
 
     this.IRB.emit("}");
 
+    this.IRB.fnDepthStack.pop();
     this.IRB.exitScope();
 
     this.IRB.functionBuff.push(functionState.body.join("\n"));

@@ -70,6 +70,7 @@ export class ZenHttpServer {
       local: [],
       global: [],
       postOrPrefix: false,
+      isTemp: returnType === "string"
     };
   }
 }

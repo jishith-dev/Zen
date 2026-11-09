@@ -13,7 +13,7 @@ export class Block {
       for (const stmt of blockNode.body || []) {
         this.codegen.dispatch(stmt, false, true); // third param: flag for if its inside any block to prevent double function hoisting
       }
-
+      this.IRB.releaseTopScope();
       this.IRB.exitScope();
       return;
     }
@@ -21,6 +21,7 @@ export class Block {
     // SINGLE STATEMENT
     this.IRB.enterScope();
     this.codegen.dispatch(blockNode, globalScope);
+    this.IRB.releaseTopScope();
     this.IRB.exitScope();
   }
 }

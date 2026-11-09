@@ -5,81 +5,85 @@ export class Ternary {
   }
 
   ternary(node) {
-    const cond = this.expr.handleExpression(node.condition);
+  const cond = this.expr.handleExpression(node.condition);
+  this.IRB.emitExpr(cond);
 
-    this.IRB.emitExpr(cond);
+  const trueLabel = this.IRB.newLabel("ternary_true");
+  const falseLabel = this.IRB.newLabel("ternary_false");
+  const trueEnd = this.IRB.newLabel("ternary_true_end");
+  const falseEnd = this.IRB.newLabel("ternary_false_end");
+  const mergeLabel = this.IRB.newLabel("ternary_merge");
 
-    const trueLabel = this.IRB.newLabel("ternary_true");
-    const falseLabel = this.IRB.newLabel("ternary_false");
-    const mergeLabel = this.IRB.newLabel("ternary_merge");
+  const boolPtr = this.IRB.toBool(cond.ptr, cond.type);
+  this.IRB.emit(`br i1 ${boolPtr}, label %${trueLabel}, label %${falseLabel}`);
 
-    const t = this.expr.handleExpression(node.trueExpr);
-    const f = this.expr.handleExpression(node.falseExpr);
-    const tType = t.type;
-    const fType = f.type;
+  const branch = (label, endLabel, exprNode) => {
+    this.IRB.emit(`${label}:`);
+    const v = this.expr.handleExpression(exprNode);
+    this.IRB.emitExpr(v);
 
-    if (t.isList || f.isList) {
-      if (t.isList !== f.isList) {
-        this.IRB.emitError(
-          "TypeError",
-          `ternary expression requires matching types, got '${t.isList ? "List" : tType}' and '${f.isList ? "List" : fType}'`,
-          node,
-        );
-      }
-    } else if (tType !== fType) {
+    let ptr = v.ptr;
+
+    // strings: result must be owned, so dup a borrowed one
+    if (v.type === "string" && !v.isList && !(v.isTemp || v.isLiteral)) {
+      this.IRB.declareOneTime("_str_dup", "declare ptr @_str_dup(ptr)");
+      const d = this.IRB.newTemp();
+      this.IRB.emit(`${d} = call ptr @_str_dup(ptr ${ptr})`);
+      ptr = d;
+    }
+
+    this.IRB.emit(`br label %${endLabel}`);
+    this.IRB.emit(`${endLabel}:`);
+    this.IRB.emit(`br label %${mergeLabel}`);
+
+    return { v, ptr };
+  };
+
+  const T = branch(trueLabel, trueEnd, node.trueExpr);
+  const F = branch(falseLabel, falseEnd, node.falseExpr);
+  const t = T.v;
+  const f = F.v;
+
+  if (t.isList || f.isList) {
+    if (t.isList !== f.isList) {
       this.IRB.emitError(
         "TypeError",
-        `ternary expression requires matching types, got '${tType}' and '${fType}'`,
+        `ternary expression requires matching types, got '${t.isList ? "List" : t.type}' and '${f.isList ? "List" : f.type}'`,
         node,
       );
     }
-
-    this.IRB.emitExpr(t);
-    this.IRB.emitExpr(f);
-
-    let resultType = t.llvmType;
-    let isStruct = this.IRB.hasStruct(t.type);
-    if (isStruct) {
-      resultType = "ptr";
-    }
-
-    const boolPtr = this.IRB.toBool(cond.ptr, cond.type);
-
-    this.IRB.emit(
-      `br i1 ${boolPtr}, label %${trueLabel}, label %${falseLabel}`,
+  } else if (t.type !== f.type) {
+    this.IRB.emitError(
+      "TypeError",
+      `ternary expression requires matching types, got '${t.type}' and '${f.type}'`,
+      node,
     );
+  }
 
-    // TRUE BLOCK
+  let resultType = t.llvmType;
+  const isStruct = this.IRB.hasStruct(t.type);
+  if (isStruct) resultType = "ptr";
 
-    this.IRB.emit(`${trueLabel}:`);
-    this.IRB.emit(`br label %${mergeLabel}`);
+  this.IRB.emit(`${mergeLabel}:`);
 
-    // FALSE BLOCK
+  const result = this.IRB.newTemp();
+  this.IRB.emit(
+    `${result} = phi ${resultType} ` +
+      `[ ${T.ptr}, %${trueEnd} ], [ ${F.ptr}, %${falseEnd} ]`,
+  );
 
-    this.IRB.emit(`${falseLabel}:`);
-    this.IRB.emit(`br label %${mergeLabel}`);
-
-    // PHI
-
-    this.IRB.emit(`${mergeLabel}:`);
-
-    const result = this.IRB.newTemp();
-
-    this.IRB.emit(
-      `${result} = phi ${resultType} ` +
-        `[ ${t.ptr}, %${trueLabel} ], ` +
-        `[ ${f.ptr}, %${falseLabel} ]`,
-    );
-
-    return {
-      ptr: result,
-      type: t.type || f.type,
-      llvmType: resultType,
-      local: [],
-      global: [],
-      isVarRef: false,
-      isStruct,
-      isList: t.isList || f.isList,
-    };
+  return {
+    ptr: result,
+    type: t.type || f.type,
+    llvmType: resultType,
+    local: [],
+    global: [],
+    isVarRef: false,
+    isStruct,
+    isList: t.isList || f.isList,
+    isTemp: t.type === "string" && !t.isList,
+   
+    endLabel: mergeLabel
+  };
   }
 }

@@ -105,6 +105,7 @@ export class PATH {
       local: [],
       global: [],
       postOrPrefix: false,
+      isTemp: returnType === "string"
     };
   }
 }

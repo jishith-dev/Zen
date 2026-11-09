@@ -35,7 +35,7 @@ export class Type {
       type = expr.type;
     }
 
-    const str = this.IRB.newGlobalString(type);
+    const str = this.IRB.newGlobalStringEmit(type);
 
     this.IRB.emitExpr(expr);
 
@@ -48,6 +48,7 @@ export class Type {
       isConstant: true,
       local: [],
       global: [],
+      isTemp: true
     };
   }
 
@@ -260,6 +261,9 @@ export class Type {
     }
     this.IRB.emitExpr(expr);
 
+    // already a string: nothing to convert
+    if (expr.type === "string") return { ...expr, local: [], global: [] };
+
     const cast = this.IRB.castExpression(expr, "string", "String", node);
     this.IRB.emit(cast?.local.join("\n"));
 
@@ -273,6 +277,7 @@ export class Type {
       global: [],
       isConstant: true,
       postOrPrefix: false,
+      isTemp: expr.type !== "string"
     };
   }
 
@@ -310,6 +315,7 @@ export class Type {
       global: [],
       isConstant: true,
       postOrPrefix: false,
+      isTemp: expr.type !== "string"
     };
   }
 

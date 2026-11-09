@@ -14,7 +14,7 @@ export class IO {
 
     if (isFunction) {
       type = "string";
-      valuePtr = this.IRB.newGlobalString(`Function<${arg.name}>`).name;
+      valuePtr = this.IRB.newGlobalStringEmit(`Function<${arg.name}>`).name;
     } else {
       arg.line = node?.line;
       arg.column = node?.column;
@@ -26,15 +26,15 @@ export class IO {
 
     if (expr) {
       if (expr.isArray) {
-        valuePtr = this.IRB.newGlobalString("<array>").name;
+        valuePtr = this.IRB.newGlobalStringEmit("<array>").name;
         type = "string";
       }
       if (expr.isStruct) {
-        valuePtr = this.IRB.newGlobalString(`struct<${expr.type}>`).name;
+        valuePtr = this.IRB.newGlobalStringEmit(`struct<${expr.type}>`).name;
         type = "string";
       }
       if (expr.isList && typeof expr.generic === "object") {
-        valuePtr = this.IRB.newGlobalString(
+        valuePtr = this.IRB.newGlobalStringEmit(
           `${this.IRB.getExpressionTypeString(expr)}`,
         ).name;
         type = "string";
@@ -154,7 +154,7 @@ export class IO {
     this.IRB.declareOneTime("fflush", "declare i32 @fflush(ptr)");
 
     if (args.length === 0) {
-      const empty = this.IRB.newGlobalString("").name;
+      const empty = this.IRB.newGlobalStringEmit("").name;
       this.IRB.emitScreenString(empty, "%s\n");
       return;
     }
@@ -239,6 +239,7 @@ export class IO {
       needsLoad: false,
       local: [],
       global: [],
+      isTemp: true,
     };
   }
 }

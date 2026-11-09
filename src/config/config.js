@@ -1104,12 +1104,6 @@ const BUILTIN_STRUCT_METHODS = {
       hasReceiver: false,
     },
 
-    free: {
-      returnType: "void",
-      args: [],
-      llvmName: "_zen_json_free",
-    },
-
     getRootArray: {
       returnType: "JsonArray",
       args: [],
@@ -1425,13 +1419,7 @@ const BUILTIN_STRUCT_METHODS = {
       returnType: "void",
       args: ["int", "int"],
       llvmName: "_zen_ptr_fill",
-    },
-
-    free: {
-      returnType: "void",
-      args: [],
-      llvmName: "_zen_ptr_free",
-    },
+    }
   },
 
   Map: {
@@ -1558,13 +1546,8 @@ const BUILTIN_STRUCT_METHODS = {
       returnType: "void",
       args: ["string"],
       llvmName: "_zen_map_remove",
-    },
-    free: {
-      returnType: "void",
-      args: [],
-      llvmName: "_zen_map_free",
-    },
-  },
+    }
+  }
 };
 
 const BUILTIN_STRUCT_PROPS = {

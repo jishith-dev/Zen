@@ -84,13 +84,23 @@ export class FFI {
         `${t} = call ${llvmRet} (${fixedTypes}, ...) @${cSymbol}(${callArgs})`,
       );
 
+            let outPtr = t;
+      if (returnType === "string") {
+        this.IRB.declareOneTime("_str_dup", "declare ptr @_str_dup(ptr)");
+        outPtr = this.IRB.newTemp();
+        this.IRB.emit(`${outPtr} = call ptr @_str_dup(ptr ${t})`);
+      }
+
+      this.IRB.cleanupBuiltinStringTemps(exprs);
+
       return {
-        ptr: t,
+        ptr: outPtr,
         type: returnType,
         llvmType: llvmRet,
         local: [],
         global: [],
         postOrPrefix: false,
+        isTemp: returnType === "string",
       };
     }
 
@@ -115,15 +125,23 @@ export class FFI {
     const t = this.IRB.newTemp();
     this.IRB.emit(`${t} = call ${llvmRet} @${cSymbol}(${callArgs})`);
 
+    let outPtr = t;
+    if (returnType === "string") {
+      this.IRB.declareOneTime("_str_dup", "declare ptr @_str_dup(ptr)");
+      outPtr = this.IRB.newTemp();
+      this.IRB.emit(`${outPtr} = call ptr @_str_dup(ptr ${t})`);
+    }
+
     this.IRB.cleanupBuiltinStringTemps(exprs);
 
     return {
-      ptr: t,
+      ptr: outPtr,
       type: returnType,
       llvmType: llvmRet,
       local: [],
       global: [],
       postOrPrefix: false,
+      isTemp: returnType === "string",
     };
   }
 }

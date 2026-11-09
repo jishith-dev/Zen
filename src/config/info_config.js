@@ -1597,11 +1597,6 @@ const BUILTIN_INFO = {
           returnType: "void",
           static: true,
         },
-        free: {
-          description: "Releases the parsed JSON.",
-          parameters: [],
-          returnType: "void",
-        },
         getRootArray: {
           description: "Returns the root value as a JsonArray.",
           parameters: [],
@@ -1932,13 +1927,8 @@ const BUILTIN_INFO = {
             { name: "size", type: "int" },
           ],
           returnType: "void",
-        },
-        free: {
-          description: "Frees the memory.",
-          parameters: [],
-          returnType: "void",
-        },
-      },
+        }
+      }
     },
 
     Map: {
@@ -2080,14 +2070,9 @@ const BUILTIN_INFO = {
           description: "Removes key and its value.",
           parameters: [{ name: "key", type: "string" }],
           returnType: "void",
-        },
-        free: {
-          description: "Frees the map.",
-          parameters: [],
-          returnType: "void",
-        },
-      },
-    },
+        }
+      }
+    }
   },
 
   constants: {

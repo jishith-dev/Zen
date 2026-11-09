@@ -70,6 +70,7 @@ export class OS {
       local: [],
       global: [],
       postOrPrefix: false,
+      isTemp: returnType === "string"
     };
   }
 }

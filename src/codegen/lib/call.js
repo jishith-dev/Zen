@@ -108,7 +108,7 @@ export class Call {
         generic: valExpr?.generic,
         isStruct: valExpr?.isStruct,
         needsLoad: valExpr?.needsLoad,
-        ownerId: valExpr?.ownerId,
+        isTemp: valExpr?.isTemp
       };
     }
 
@@ -274,8 +274,7 @@ export class Call {
           nativeReturnABI: BUILTIN_STRUCT_ABI.includes(returnType),
           isThread: false,
           isDeclaration: false,
-          isExtern: false,
-          freedPindex: new Set(),
+          isExtern: false
         };
         this.IRB.anonymFunctions.set(arg.name, data);
         val = this.func.handleFunction(arg, true);
@@ -312,16 +311,6 @@ export class Call {
       }
 
       args.push(val);
-    }
-
-    for (const i of fn.freedPindex ?? new Set()) {
-      const arg = node.args[i];
-      if (!arg) continue;
-
-      const sym = this.IRB.hasVar(arg?.name) ? this.IRB.getVar(arg.name) : null;
-      if (!sym) continue;
-
-      sym.isFreed = true;
     }
 
     let restIndex = -1;
@@ -812,6 +801,7 @@ export class Call {
       isList,
       isStruct,
       isDirectCall: true,
+      isTemp: !isList && fn.returnType === "string"
     };
   }
 
@@ -829,8 +819,7 @@ export class Call {
       nativeReturnABI: false,
       isThread: false,
       isDeclaration: false,
-      isExtern: false,
-      freedPindex: new Set(),
+      isExtern: false
     });
 
     return this.func.handleFunction(arg, true);

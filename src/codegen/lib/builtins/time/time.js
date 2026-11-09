@@ -70,6 +70,7 @@ export class Time {
       global: [],
       postOrPrefix: false,
       needsLoad: false,
+      isTemp: returnType === "string"
     };
   }
 }

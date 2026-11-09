@@ -179,6 +179,11 @@ export class Variable {
       );
     }
 
+    if (expr.isVarRef) {
+      this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+      this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
+    }
+
     if (globalScope) {
       // global scope
       ptr = gName;
@@ -201,6 +206,8 @@ export class Variable {
       this.IRB.emitAlloca(lName, `ptr`);
 
       this.IRB.emit(`store ptr ${expr.ptr}, ptr ${lName}`);
+
+      this.IRB.ownString(lName);
     }
 
     this.IRB.setVar(
@@ -214,8 +221,7 @@ export class Variable {
         isReactive,
         isGlobal: globalScope,
         rawStr: expr?.rawStr,
-        needsLoad: true,
-        ownerId: expr?.ownerId ? expr.ownerId : this.IRB.genOwnerId(),
+        needsLoad: true
       }),
     );
   }
@@ -441,8 +447,6 @@ export class Variable {
         `call void @llvm.memcpy.p0.p0.i64(ptr ${orgData.ptr}, ptr ${srcPtr}, i64 ${struct.byteSize}, i1 false)`,
       );
 
-      this.IRB.inheritFreedFields(orgData, expression.value);
-
       return;
     }
 
@@ -486,10 +490,6 @@ export class Variable {
 
       this.IRB.emitExpr(expr);
       this.IRB.emit(`store ptr ${expr.ptr}, ptr ${orgPtr}`);
-
-      // New ownership
-      orgData.ownerId = this.IRB.genOwnerId();
-      orgData.isFreed = false;
       return;
     }
 
@@ -554,34 +554,19 @@ export class Variable {
       v = expr.ptr;
     }
 
-    // Remove the old ownership from freed tracking
-    if (orgData.ownerId !== undefined) {
-      this.IRB.freedOwners.delete(orgData.ownerId);
+        if (orgType === "string" && !orgData.isList) {
+      if (expr.isVarRef) {
+        this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+        this.IRB.emit(`call void @zen_retain(ptr ${v})`);
+      }
+      const old = this.IRB.newTemp();
+      this.IRB.emit(`${old} = load ptr, ptr ${orgPtr}`);
+      this.IRB.emit(`store ptr ${v}, ptr ${orgPtr}`);
+      this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+      this.IRB.emit(`call void @zen_release(ptr ${old})`);
+    } else {
+      this.IRB.emit(`store ${llvmType} ${v}, ptr ${orgPtr}`);
     }
-
-    // New ownership
-    orgData.ownerId = this.IRB.genOwnerId();
-    orgData.isFreed = false;
-
-    /*
-  // new ownership
-  orgData.ownerId = this.IRB.genOwnerId();
-  orgData.isFreed = false;
-  
-  if (orgType === "string") {
-  this.IRB.declareOneTime(
-    "_zen_string_free",
-    "declare void @_zen_string_free(ptr)"
-  );
-  
-
-  const value = this.IRB.newTemp();
-
-  this.IRB.emit(`${value} = load ptr, ptr ${orgPtr}`);
-  this.IRB.emit(`call void @_zen_string_free(ptr ${value})`);
-  }*/
-
-    this.IRB.emit(`store ${llvmType} ${v}, ptr ${orgPtr}`);
 
     this.IRB.updateReactive(expression.name);
   }
@@ -693,6 +678,23 @@ export class Variable {
           this.IRB.emit(
             `call void @llvm.memcpy(ptr ${ptr}, ptr ${valExpr.ptr}, i64 ${size}, i1 false)`,
           );
+        }
+            } else if (valExpr.type === "string" && !valExpr.isList) {
+        // natives and methods return a +1 string: move it in, release the old one on reassign
+        let old = null;
+        if (!isVarDecl) {
+          old = this.IRB.newTemp();
+          this.IRB.emit(`${old} = load ptr, ptr ${ptr}`);
+        }
+        this.IRB.emit(`store ptr ${valExpr.ptr}, ptr ${ptr}`);
+        if (old) {
+          this.IRB.declareOneTime(
+            "zen_release",
+            "declare void @zen_release(ptr)",
+          );
+          this.IRB.emit(`call void @zen_release(ptr ${old})`);
+        } else if (!globalScope) {
+          this.IRB.ownString(ptr);
         }
       } else {
         this.IRB.emit(`store ${valExpr.llvmType} ${valExpr.ptr}, ptr ${ptr}`);
@@ -836,6 +838,20 @@ export class Variable {
           );
         }
       }
+        } else if (dataType === "string") {
+      // a function call returns a +1 string: move it in, release the old one on reassign
+      let old = null;
+      if (!isVarDecl) {
+        old = this.IRB.newTemp();
+        this.IRB.emit(`${old} = load ptr, ptr ${ptr}`);
+      }
+      this.IRB.emit(`store ptr ${val.ptr}, ptr ${ptr}`);
+      if (old) {
+        this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.IRB.emit(`call void @zen_release(ptr ${old})`);
+      } else if (!globalScope) {
+        this.IRB.ownString(ptr);
+      }
     } else {
       this.IRB.emit(`store ${llvmType} ${val.ptr}, ptr ${ptr}`);
     }
@@ -948,6 +964,14 @@ export class Variable {
       }
     } else {
       this.IRB.emit(`store ${expr.llvmType} ${expr.ptr}, ptr ${ptr}`);
+
+      if (
+        dataType === "string" &&
+        expr.internalType === "char" &&
+        !globalScope
+      ) {
+        this.IRB.ownString(ptr); // s[i] is a fresh +1 string
+      }
     }
 
     this.IRB.setVar(

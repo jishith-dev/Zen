@@ -702,6 +702,7 @@ export class Compiler {
       "httpRuntime",
       "jsonRuntime",
       "tcp",
+      "zenArc"
     ];
 
     const runtimeObjs = [this.ensureRuntimeArchive(runtimeDir, runtimeFiles)];

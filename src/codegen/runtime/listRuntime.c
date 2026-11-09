@@ -31,33 +31,9 @@ typedef struct {
 
 #define ZEN_LIST_STRING 4
 
-void _zen_map_free_internal(void *map);
-void _zen_list_free(ZenList *list);
-
-static void _zen_list_free_leaf(ZenList *list, int i) {
-  /*
-  if (list->deepestType == ZEN_LIST_STRING) {
-    free(*(char **)((char *)list->data + i * list->element_size));
-  }
-  */
-  // DISABLED (v3.1.1): strings are reference-semantic, so a List<string>
-  // does not own its elements. Freeing here double-frees `a` in
-  //   string a = "x"; List<string> b = [a]; a.free(); b.free()
-  // Future: transfer ownership when a string is moved into a list.
-  (void)list;
-  (void)i;
-}
-
-static void _zen_list_free_child(ZenList *child) {
-  /*
-  if (child)
-    _zen_list_free(child);
-  */
-  // DISABLED: nested lists are reference-semantic, so an outer List<List<T>>
-  // does not own its children. Freeing here double-frees `a` in
-  //   List<int> a = [1]; List<List<int>> b = [a]; a.free(); b.free()
-  (void)child;
-}
+// TEMP until lists move to ARC: lists leak their children for now
+static void _zen_list_free_child(ZenList *child) { (void)child; }
+static void _zen_list_free_leaf(ZenList *list, int index) { (void)list; (void)index; }
 
 ZenList *_zen_list_new(size_t element_size) {
 
@@ -227,6 +203,7 @@ void _zen_list_remove(ZenList *list, int index) {
   list->size--;
 }
 
+// TEMP: void now later arc should be static
 void _zen_list_free(ZenList *list) {
 
   if (!list)

@@ -87,6 +87,7 @@ export class Expression {
         local: data.local,
         global: data.global,
         kind: "literal",
+        isLiteral: true,
         endLabel: null,
         postOrPrefix: false,
         isVarRef: false,
@@ -97,30 +98,8 @@ export class Expression {
     // variable reference
 
     if (node.type === "variable") {
-      const currentFreed = this.IRB.freedVars[this.IRB.freedVars.length - 1];
-
-      // check for freed memory
-      if (currentFreed.has(node.name)) {
-        this.IRB.emitError(
-          "MemoryError",
-          `use-after-free: '${node.name}' is no longer valid`,
-          node,
-        );
-      }
 
       const data = this.IRB.getVar(node.name, node);
-
-      if (
-        (data.ownerId !== undefined &&
-          this.IRB.freedOwners.has(data.ownerId)) ||
-        data.isFreed
-      ) {
-        this.IRB.emitError(
-          "MemoryError",
-          `use-after-free: '${node.name}' is no longer valid`,
-          node,
-        );
-      }
 
       // check if its array so no need to load. we can load in array access
       const isArray = data?.isArray;
@@ -167,10 +146,7 @@ export class Expression {
         isRet: data?.isRet,
         isFunction: data?.isFunction,
         params: data?.params,
-        returnType: data?.returnType,
-        isFreed: data?.isFreed,
-        ownerId: data?.ownerId,
-        pIndex: data?.pIndex,
+        returnType: data?.returnType
       };
     }
 
@@ -509,23 +485,6 @@ export class Expression {
     if (node.type === "MEMBER_ACCESS") {
       const { base, fields } = this.IRB.resolveMemberChain(node);
 
-      if (base.type === "variable" && this.IRB.hasVar(base.name, node)) {
-  const sym = this.IRB.getVar(base.name, node);
-  if (sym?.freedFields?.size) {
-    let key = "";
-    for (const f of fields) {
-      key = key ? `${key}.${f}` : f;
-      if (sym.freedFields.has(key)) {
-        this.IRB.emitError(
-          "MemoryError",
-          `use-after-free: '${base.name}.${key}' is no longer valid`,
-          node,
-        );
-      }
-    }
-  }
-      }
-
       // namespace resolve
 
       if (
@@ -607,48 +566,6 @@ export class Expression {
       this.IRB.emitExpr(object);
 
       if (
-  node.field === "free" &&
-  Array.isArray(node.args) &&
-  fields.length > 1 &&
-  object.isStruct
-) {
-  const recv = this.handleExpression(node.object); // a.name, no args, so it resolves as a normal field load
-  if (recv.type === "string" && !recv.isList) {
-    this.IRB.emitExpr(recv);
-
-    if (node.args.length !== 0) {
-      this.IRB.emitError(
-        "ArgumentError",
-        "string.free() takes no arguments",
-        node,
-      );
-    }
-
-    return this.IRB.handleStringFree(recv, node);
-  }
-      }
-
-      if (object.type === "string" && !object.isList && node.field === "free") {
-        if (!Array.isArray(node.args)) {
-          this.IRB.emitError(
-            "TypeError",
-            "method 'free' must be called with '()'",
-            node,
-          );
-        }
-
-        if (node.args.length !== 0) {
-          this.IRB.emitError(
-            "ArgumentError",
-            "string.free() takes no arguments",
-            node,
-          );
-        }
-
-        return this.IRB.handleStringFree(object, node);
-      }
-
-      if (
         PRIMITIVE_TYPES.includes(object.type) &&
         !object.isList &&
         !object.isStruct
@@ -676,7 +593,6 @@ export class Expression {
             "contains",
             "removeAt",
             "clear",
-            "free",
             "length",
             "capacity",
             "join",
@@ -709,9 +625,7 @@ export class Expression {
               t,
               fakeObject,
               node.field,
-              node,
-              false,
-              fields[fields.length - 1],
+              node
             );
           }
 
@@ -866,8 +780,7 @@ export class Expression {
                   nativeReturnABI: BUILTIN_STRUCT_ABI.includes(returnType),
                   isThread: false,
                   isDeclaration: false,
-                  isExtern: false,
-                  freedPindex: new Set(),
+                  isExtern: false
                 };
 
                 this.IRB.anonymFunctions.set(argNode.name, data);
@@ -1334,9 +1247,7 @@ export class Expression {
           listPtr,
           o,
           field,
-          node,
-          false,
-          base?.array?.field,
+          node
         );
       }
 
@@ -1567,6 +1478,7 @@ export class Expression {
             needsLoad: false,
             local: base.local || [],
             global: [],
+            isTemp: true
           };
         }
 
@@ -1635,6 +1547,7 @@ export class Expression {
         generic: final?.generic,
         needsLoad: final.needsLoad,
         isListAccess: final?.isListAccess,
+        isTemp: final?.isTemp
       };
     }
 
@@ -2269,6 +2182,15 @@ export class Expression {
         const cmp = this.IRB.newTemp();
         local.push(`${cmp} = call i32 @strcmp(ptr ${l}, ptr ${r})`);
 
+      if (lIsTemp || rIsTemp) {
+          this.IRB.declareOneTime(
+            "_zen_string_free",
+            "declare void @_zen_string_free(ptr)",
+          );
+          if (lIsTemp) local.push(`call void @_zen_string_free(ptr ${l})`);
+          if (rIsTemp) local.push(`call void @_zen_string_free(ptr ${r})`);
+      }
+
         // convert strcmp result boolean
         const boolPtr = this.IRB.newTemp();
 
@@ -2368,7 +2290,7 @@ export class Expression {
 
       local.push(...(LNode.local || []));
       global.push(...(LNode.global || []));
-
+      
       const toBool = (val, type) => {
         if (type === "bool") return val;
 
@@ -2400,15 +2322,19 @@ export class Expression {
       const lBool = toBool(LNode.ptr, LNode.type);
 
       if (op === "&&") {
+        
         local.push(`br i1 ${lBool}, label %${rhsLabel}, label %${skipLabel}`);
+        
       } else {
+        
         local.push(`br i1 ${lBool}, label %${skipLabel}, label %${rhsLabel}`);
+        
       }
 
       local.push(`${rhsLabel}:`);
 
-      const RNode = resolve(node.right);
-
+     const RNode = resolve(node.right);
+      
       if (RNode?.isList) {
         this.IRB.emitError(
           "TypeError",
@@ -2427,7 +2353,7 @@ export class Expression {
 
       local.push(...(RNode.local || []));
       global.push(...(RNode.global || []));
-
+      
       const rBool = toBool(RNode.ptr, RNode.type);
 
       const rIncomingBlock = RNode.endLabel || rhsLabel;
@@ -2455,7 +2381,7 @@ export class Expression {
         endLabel: endLabel,
       };
     }
-
+    
     if (COMPARISON_OPS.includes(op)) {
       const result = this.IRB.newTemp();
 

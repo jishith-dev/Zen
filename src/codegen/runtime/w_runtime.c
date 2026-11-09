@@ -18,6 +18,7 @@
 #include <openssl/rand.h>
 #include <stdint.h>
 #include <stdarg.h>
+#include <zenArc.h>
 
 static void zen_error(const char *type, const char *msg) {
   fprintf(stderr, "\033[1;31m[Zen  %s]\n  └── %s\033[0m\n", type, msg);
@@ -717,12 +718,6 @@ double _string_to_double(char *str) {
 
 bool _string_to_bool(char *str) { return (str != NULL && strlen(str) > 0); }
 
-void _free_string(char *str) {
-  if (str != NULL) {
-    free(str);
-  }
-}
-
 char *_str_concat(const char *a, const char *b) {
   if (!a)
     a = "";
@@ -1263,19 +1258,8 @@ void _zen_ptr_fill(void *p, int value, int bytes) { memset(p, value, (size_t)byt
 void _zen_ptr_free(void *p) { free(p); }
 
 char *_str_dup(const char *s) {
-  if (!s)
-    s = "";
-
-  size_t len = strlen(s) + 1;
-  char *p = (char *)malloc(len);
-  if (!p)
-    return NULL;
-
-  memcpy(p, s, len);
-  return p;
+  return zen_string_new(s);
 }
-
-void _zen_string_free(char *s) { free(s); }
 
 bool _fs_isDir(const char *path) {
   if (!path)
@@ -1468,3 +1452,5 @@ bool _sys_isRunning(int64_t pid) {
     CloseHandle(h);
   return running;
 }
+
+void _zen_string_free(char *s) { zen_release(s); }
