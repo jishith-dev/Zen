@@ -277,7 +277,7 @@ export class Struct {
         needAllocate,
       );
 
-      this.IRB.applyFieldInitializers(ptr, structName, structInfo);
+      /*this.IRB.applyFieldInitializers(ptr, structName, structInfo);*/
 
       if (isOpaque) {
         let valuePtr = expr.ptr;
@@ -298,8 +298,13 @@ export class Struct {
           `call void @llvm.memcpy.p0.p0.i64(` +
             `ptr ${ptr}, ptr ${expr.ptr}, i64 ${structInfo.byteSize}, i1 false)`,
         );
+       if (!expr.isTemp) this.IRB.retainStructFields(ptr, structName);
       }
     }
+
+     if (!isOpaque && !structInfo.isBuiltin && !globalScope) {
+      this.IRB.ownStruct(ptr, structName);
+     }
 
     this.IRB.setVar(
       varName,
@@ -476,6 +481,8 @@ const isStructCopy =
         "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
       );
 
+      if (!rhs.isTemp) this.IRB.retainStructFields(srcPtr, rhs.type);
+      this.IRB.releaseStructFields(dstPtr, rhs.type);
       this.IRB.emit(
         `call void @llvm.memcpy.p0.p0.i64(` +
           `ptr ${dstPtr}, ptr ${srcPtr}, i64 ${size}, i1 false)`,
@@ -497,6 +504,20 @@ const isStructCopy =
       }
 
       const fieldType = structInfo.layout[fieldIndex].type;
+
+      if (!isList && fieldType === "string") {
+        if (value.isVarRef) {
+          this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          this.IRB.emit(`call void @zen_retain(ptr ${ptrValue})`);
+        }
+        const oldVal = this.IRB.newTemp();
+        this.IRB.emit(`${oldVal} = load ptr, ptr ${finalPtr}`);
+        this.IRB.emit(`store ptr ${ptrValue}, ptr ${finalPtr}`);
+        this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.IRB.emit(`call void @zen_release(ptr ${oldVal})`);
+        return;
+      }
+      
 const freeFn = isList ? "_zen_list_free" : fieldType === "string" ? "_zen_string_free" : null;
 const freeKey = isList ? "zen_list_free" : "_zen_string_free";
 

@@ -42,7 +42,7 @@ export class Expression {
     }
 
     const op = node?.operator;
-    let local = [];
+    let local = this.IRB.makeSink();
     let global = [];
 
     // scalar types
@@ -982,9 +982,12 @@ export class Expression {
                 local.push(
                   `call void @_zen_thread(ptr @${trampolineName}, ptr ${ctx})`,
                 );
-              } else {
+             } else {
                 local.push(`call void @${possibleMethod}(${args.join(", ")})`);
+                this.IRB.freeTempStringArgs(callArgs, local);
               }
+
+             this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
 
               return {
                 ptr: null,
@@ -1015,6 +1018,9 @@ export class Expression {
               local.push(
                 `${tmp} = call ptr @${possibleMethod}(${args.join(", ")})`,
               );
+              this.IRB.freeTempStringArgs(callArgs, local);
+
+             this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
 
               return {
                 ptr: tmp,
@@ -1038,13 +1044,17 @@ export class Expression {
               local.push(
                 `call void @${possibleMethod}(${sretArgs.join(", ")})`,
               );
+              this.IRB.freeTempStringArgs(callArgs, local);
 
+              this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
+              
               return {
                 ptr: tmp,
                 type: fn.returnType.type,
                 llvmType: retType,
                 isStruct: true,
                 isVarRef: false,
+                isTemp: true,
                 local,
                 global: [],
               };
@@ -1056,6 +1066,9 @@ export class Expression {
             local.push(
               `${tmp} = call ${retType} @${possibleMethod}(${args.join(", ")})`,
             );
+            this.IRB.freeTempStringArgs(callArgs, local);
+
+            this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
 
             const isList = fn.returnType.type === "List";
 
@@ -1211,6 +1224,25 @@ export class Expression {
         const val = this.IRB.newTemp();
         local.push(`${val} = load ${finalType}, ptr ${basePtr}`);
 
+        // field of a temporary struct: hand out an owned string, drop the temp's references
+        if (object?.isTemp && object?.isStruct && !object?.fromParam) {
+          if (structName === "string") {
+            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+            local.push(`call void @zen_retain(ptr ${val})`);
+          }
+          this.IRB.releaseStructFields(object.ptr, object.type, local);
+          return {
+            ptr: val,
+            addr: basePtr,
+            type: structName,
+            llvmType: finalType,
+            local,
+            global: [],
+            isVarRef: false,
+            isTemp: structName === "string",
+          };
+        }
+
         return {
           ptr: val,
           addr: basePtr,
@@ -1318,18 +1350,37 @@ export class Expression {
       }
 
       //  normal scalar load
-      const val = this.IRB.newTemp();
-      local.push(`${val} = load ${finalType}, ptr ${basePtr}`);
+        const val = this.IRB.newTemp();
+        local.push(`${val} = load ${finalType}, ptr ${basePtr}`);
 
-      return {
-        ptr: val,
-        addr: basePtr,
-        type: structName,
-        llvmType: finalType,
-        local,
-        global: [],
-        isVarRef: true,
-      };
+        // field of a temporary struct: hand out an owned string, drop the temp's references
+        if (object?.isTemp && object?.isStruct && !object?.fromParam) {
+          if (structName === "string") {
+            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+            local.push(`call void @zen_retain(ptr ${val})`);
+          }
+          this.IRB.releaseStructFields(object.ptr, object.type, local);
+          return {
+            ptr: val,
+            addr: basePtr,
+            type: structName,
+            llvmType: finalType,
+            local,
+            global: [],
+            isVarRef: false,
+            isTemp: structName === "string",
+          };
+        }
+
+        return {
+          ptr: val,
+          addr: basePtr,
+          type: structName,
+          llvmType: finalType,
+          local,
+          global: [],
+          isVarRef: true,
+        };
     }
 
     if (node.type === "ARRAY_ACCESS") {
@@ -1568,7 +1619,7 @@ export class Expression {
         );
       }
 
-      const local = [...(val.local || [])];
+      const local = this.IRB.makeSink();
       const global = [...(val.global || [])];
 
       const v = val.ptr;
@@ -1946,18 +1997,16 @@ export class Expression {
     //   RECURSIVE RESOLVE
 
     const resolve = (n) => {
-      if (!n) this.IRB.emitError("InternalError", "resolve node is empty");
-
-      if (n.type === "BINARY_EXPRESSION" || n.type === "UNARY_EXPRESSION") {
-        this.IRB.containsUnary(n);
-      }
-
-      if (n.type === "CALL") {
-        return this.call.handleCall(n, false, globalScope);
-      }
-
-      return this.handleExpression(n, globalScope);
-    };
+  if (!n) this.IRB.emitError("InternalError", "resolve node is empty");
+  if (n.type === "BINARY_EXPRESSION" || n.type === "UNARY_EXPRESSION") {
+    this.IRB.containsUnary(n);
+  }
+  const r = n.type === "CALL"
+    ? this.call.handleCall(n, false, globalScope)
+    : this.handleExpression(n, globalScope);
+  this.IRB.emitExpr(r);
+  return r;
+};
 
     let lPtr = null;
     let rPtr = null;
@@ -2035,9 +2084,6 @@ export class Expression {
 
       lLLVMtype = LNode.llvmType;
       rLLVMtype = RNode.llvmType;
-      // merge child IR first
-      local.push(...(LNode.local || []), ...(RNode.local || []));
-      global.push(...(LNode.global || []), ...(RNode.global || []));
     }
 
     if (lType === "string" || rType === "string") {
@@ -2072,7 +2118,7 @@ export class Expression {
               null,
               true,
             );
-            local.push(cExpr?.local.join("\n"));
+            
             leftPtr = cExpr.ptr;
 
             LNode.ptr = cExpr.ptr;
@@ -2104,7 +2150,7 @@ export class Expression {
               null,
               true,
             );
-            local.push(cExpr?.local.join("\n"));
+            
             rightPtr = cExpr.ptr;
 
             RNode.ptr = cExpr.ptr;
@@ -2260,19 +2306,15 @@ export class Expression {
       }
     };
 
-    const L = normalize(lType, lPtr, lKind);
-    const R = normalize(rType, rPtr, rKind);
-
     if (LOGICAL_OPS.includes(op)) {
-      const result = this.IRB.newTemp();
+  const result = this.IRB.newTemp();
+  const rhsLabel = this.IRB.newLabel("rhs");
+  const skipLabel = this.IRB.newLabel("skip");
+  const endLabel = this.IRB.newLabel("end");
 
-      const rhsLabel = this.IRB.newLabel("rhs");
-      const skipLabel = this.IRB.newLabel("skip");
-      const endLabel = this.IRB.newLabel("end");
+  const LNode = resolve(node.left);
 
-      const LNode = resolve(node.left);
-
-      if (LNode?.isList) {
+  if (LNode?.isList) {
         this.IRB.emitError(
           "TypeError",
           "Binary operations on lists are not supported",
@@ -2287,54 +2329,19 @@ export class Expression {
           node?.left,
         );
       }
+  
+  this.IRB.emitExpr(LNode);              
+  const lBool = this.IRB.toBool(LNode.ptr, LNode.type, node);
 
-      local.push(...(LNode.local || []));
-      global.push(...(LNode.global || []));
-      
-      const toBool = (val, type) => {
-        if (type === "bool") return val;
+  this.IRB.emit(
+    op === "&&"
+      ? `br i1 ${lBool}, label %${rhsLabel}, label %${skipLabel}`
+      : `br i1 ${lBool}, label %${skipLabel}, label %${rhsLabel}`,
+  );
 
-        const t = this.IRB.newTemp();
+  this.IRB.emit(`${rhsLabel}:`);
+  const RNode = resolve(node.right);
 
-        if (type === "int") {
-          local.push(`${t} = icmp ne i32 ${val}, 0`);
-        } else if (type === "long") {
-          local.push(`${t} = icmp ne i64 ${val}, 0`);
-        } else if (type === "double") {
-          local.push(`${t} = fcmp une double ${val}, 0.0`);
-        } else if (type === "byte") {
-          local.push(`${t} = icmp ne i8 ${val}, 0`);
-        } else if (type === "string") {
-          const t0 = this.IRB.newTemp();
-          local.push(`${t0} = load i8, ptr ${val}`);
-          local.push(`${t} = icmp ne i8 ${t0}, 0`);
-        } else {
-          this.IRB.emitError(
-            "TypeError",
-            `Cannot convert ${type} to bool`,
-            node,
-          );
-        }
-
-        return t;
-      };
-
-      const lBool = toBool(LNode.ptr, LNode.type);
-
-      if (op === "&&") {
-        
-        local.push(`br i1 ${lBool}, label %${rhsLabel}, label %${skipLabel}`);
-        
-      } else {
-        
-        local.push(`br i1 ${lBool}, label %${skipLabel}, label %${rhsLabel}`);
-        
-      }
-
-      local.push(`${rhsLabel}:`);
-
-     const RNode = resolve(node.right);
-      
       if (RNode?.isList) {
         this.IRB.emitError(
           "TypeError",
@@ -2350,38 +2357,33 @@ export class Expression {
           node?.right,
         );
       }
-
-      local.push(...(RNode.local || []));
-      global.push(...(RNode.global || []));
       
-      const rBool = toBool(RNode.ptr, RNode.type);
+  this.IRB.emitExpr(RNode);              
+  const rBool = this.IRB.toBool(RNode.ptr, RNode.type, node);
+  const rEndLabel = this.IRB.newLabel("rhs_end");
+  this.IRB.emit(`br label %${rEndLabel}`);
+  this.IRB.emit(`${rEndLabel}:`);
+  this.IRB.emit(`br label %${endLabel}`);
 
-      const rIncomingBlock = RNode.endLabel || rhsLabel;
+  this.IRB.emit(`${skipLabel}:`);
+  this.IRB.emit(`br label %${endLabel}`);
 
-      local.push(`br label %${endLabel}`);
+  this.IRB.emit(`${endLabel}:`);
+  const skipValue = op === "&&" ? "false" : "true";
+  this.IRB.emit(
+    `${result} = phi i1 [ ${skipValue}, %${skipLabel} ], [ ${rBool}, %${rEndLabel} ]`
+  );
 
-      local.push(`${skipLabel}:`);
-      local.push(`br label %${endLabel}`);
-
-      local.push(`${endLabel}:`);
-
-      const skipValue = op === "&&" ? "false" : "true";
-
-      local.push(
-        `${result} = phi i1 [ ${skipValue}, %${skipLabel} ], [ ${rBool}, %${rIncomingBlock} ]`,
-      );
-
-      return {
-        ptr: result,
-        type: "bool",
-        llvmType: "i1",
-        local,
-        global,
-        postOrPrefix: false,
-        endLabel: endLabel,
-      };
+  return {
+    ptr: result, type: "bool", llvmType: "i1",
+    local: [], global: [],               
+    postOrPrefix: false, endLabel,
+  };
     }
-    
+
+    const L = normalize(lType, lPtr, lKind);
+    const R = normalize(rType, rPtr, rKind);
+
     if (COMPARISON_OPS.includes(op)) {
       const result = this.IRB.newTemp();
 

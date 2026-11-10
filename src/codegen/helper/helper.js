@@ -903,17 +903,109 @@ export class IRBuilder {
     return this.ownedStack.some((list) => list.includes(slot));
   }
 
-  releaseOwned(fromDepth, skipSlot = null) {
+    releaseOwned(fromDepth, skipSlot = null) {
     for (let i = this.ownedStack.length - 1; i >= fromDepth; i--) {
       const list = this.ownedStack[i];
       for (let j = list.length - 1; j >= 0; j--) {
-        if (list[j] === skipSlot) continue;
+        const entry = list[j];
+        if (entry === skipSlot) continue;
+        if (typeof entry === "object") {
+          this.releaseStructFields(entry.slot, entry.struct);
+          continue;
+        }
         this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
         const t = this.newTemp();
-        this.emit(`${t} = load ptr, ptr ${list[j]}`);
+        this.emit(`${t} = load ptr, ptr ${entry}`);
         this.emit(`call void @zen_release(ptr ${t})`);
       }
     }
+    }
+
+    ownStruct(slot, structName) {
+    const top = this.ownedStack[this.ownedStack.length - 1];
+    if (top) top.push({ slot, struct: structName });
+  }
+
+  freeTempStringArgs(argExprs, local) {
+    for (const a of argExprs) {
+      if (
+        a?.type === "string" &&
+        !a.isList &&
+        (a.isTemp || a.kind === "literal")
+      ) {
+        this.declareOneTime(
+          "_zen_string_free",
+          "declare void @_zen_string_free(ptr)",
+        );
+        local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
+      }
+    }
+    this.freeTempStructArgs(argExprs, local);
+    }
+
+  // calls fn(fieldPtr) for every string held by the struct at ptr, nested structs included
+    forEachStringField(ptr, structName, fn, put = (l) => this.emit(l)) {
+    const info = this.getStruct(structName);
+    for (const f of info.layout) {
+      if (f.isList || f.dimensions?.length) continue;
+      const isString = f.type === "string";
+      const isUserStruct =
+        !isString && this.hasStruct(f.type) && !this.getStruct(f.type).isBuiltin;
+      if (!isString && !isUserStruct) continue;
+      const fp = this.newTemp();
+      put(
+        `${fp} = getelementptr %${structName}, ptr ${ptr}, i32 0, i32 ${f.index}`,
+      );
+      if (isString) fn(fp);
+      else this.forEachStringField(fp, f.type, fn, put);
+    }
+  }
+
+  releaseStructFields(ptr, structName, out = null) {
+    const put = out ? (l) => out.push(l) : (l) => this.emit(l);
+    this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+    this.forEachStringField(
+      ptr,
+      structName,
+      (fp) => {
+        const v = this.newTemp();
+        put(`${v} = load ptr, ptr ${fp}`);
+        put(`call void @zen_release(ptr ${v})`);
+      },
+      put,
+    );
+  }
+
+    freeTempStructArgs(argExprs, local) {
+    for (const a of argExprs) {
+      if (!a?.isStruct || !a.isTemp || a.isList) continue;
+      if (!this.hasStruct(a.type) || this.getStruct(a.type).isBuiltin) continue;
+      this.releaseStructFields(a.ptr, a.type, local);
+    }
+  }
+
+  releaseTempBase(object, basePtr, structName, fields, local) {
+    if (!object?.isTemp || !object?.isStruct || fields.length !== 1) return;
+    if (!this.hasStruct(structName) || this.getStruct(structName).isBuiltin) return;
+    this.releaseStructFields(basePtr, structName, local);
+  }
+
+releaseTempStructArgs(args, local) {
+  for (const a of args) {
+    if (!a?.isStruct || !a.isTemp || a.fromParam) continue;
+    const s = this.getStruct(a.type);
+    if (s?.isBuiltin && s?.isOpaque) continue; // opaque handles have their own lifecycle
+    this.releaseStructFields(a.ptr, a.type, local);
+  }
+}
+
+  retainStructFields(ptr, structName) {
+    this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+    this.forEachStringField(ptr, structName, (fp) => {
+      const v = this.newTemp();
+      this.emit(`${v} = load ptr, ptr ${fp}`);
+      this.emit(`call void @zen_retain(ptr ${v})`);
+    });
   }
 
   releaseTopScope() {
@@ -980,7 +1072,9 @@ export class IRBuilder {
     } else if (type === "long") {
       this.emit(`${t} = icmp ne i64 ${val}, 0`);
     } else if (type === "double") {
-      this.emit(`${t} = fcmp one double ${val}, 0.0`);
+      this.emit(`${t} = fcmp une double ${val}, 0.0`);
+    } else if (type === "byte") {
+      this.emit(`${t} = icmp ne i8 ${val}, 0`);
     } else if (type === "string") {
       const t0 = this.newTemp();
       this.emit(`${t0} = load i8, ptr ${val}`);
@@ -2192,11 +2286,28 @@ entry:
     return match ? match[1] : type;
   }
 
+ makeSink() {
+  const IRB = this;
+
+  return {
+    push(...s) {
+      for (const x of s) {
+        if (x) IRB.emit(x);
+      }
+      return 0;
+    },
+
+    length: 0,
+
+    *[Symbol.iterator]() {},
+  };
+ }
+
   castExpression(expr, targetType, fnName, node, fromTemporary = false) {
     if (expr.type === targetType) {
       return expr;
     }
-    let local = [];
+    let local = this.makeSink();
 
     const t = this.newTemp();
 
@@ -2209,7 +2320,6 @@ entry:
         ptr: t,
         llvmType: "i8",
         type: "byte",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2223,7 +2333,6 @@ entry:
         ptr: t,
         llvmType: "i8",
         type: "byte",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2237,7 +2346,6 @@ entry:
         ptr: t,
         llvmType: "i8",
         type: "byte",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2254,7 +2362,6 @@ entry:
         ptr: t,
         llvmType: "i8",
         type: "byte",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2270,7 +2377,6 @@ entry:
         ptr: t,
         llvmType: "i8",
         type: "byte",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2286,7 +2392,6 @@ entry:
         ptr: t,
         llvmType: "ptr",
         type: "string",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2304,7 +2409,6 @@ entry:
           ptr: t,
           llvmType: "i32",
           type: "int",
-          local,
           isTemp: fromTemporary,
         };
       }
@@ -2322,7 +2426,6 @@ entry:
           ptr: t,
           llvmType: "ptr",
           type: "string",
-          local,
           isTemp: fromTemporary,
         };
       }
@@ -2336,7 +2439,6 @@ entry:
         ptr: t,
         llvmType: "i1",
         type: "bool",
-        local,
       };
     }
 
@@ -2348,8 +2450,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i32",
-        type: "int",
-        local,
+        type: "int"
       };
     }
 
@@ -2362,7 +2463,6 @@ entry:
         ptr: t,
         llvmType: "i32",
         type: "int",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2381,7 +2481,6 @@ entry:
         ptr: t,
         llvmType: "ptr",
         type: "string",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2394,8 +2493,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i32",
-        type: "int",
-        local,
+        type: "int"
       };
     }
 
@@ -2407,8 +2505,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i64",
-        type: "long",
-        local,
+        type: "long"
       };
     }
 
@@ -2420,8 +2517,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i1",
-        type: "bool",
-        local,
+        type: "bool"
       };
     }
 
@@ -2433,8 +2529,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i64",
-        type: "long",
-        local,
+        type: "long"
       };
     }
 
@@ -2446,8 +2541,7 @@ entry:
       return {
         ptr: t,
         llvmType: "double",
-        type: "double",
-        local,
+        type: "double"
       };
     }
 
@@ -2459,8 +2553,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i64",
-        type: "long",
-        local,
+        type: "long"
       };
     }
 
@@ -2472,8 +2565,7 @@ entry:
       return {
         ptr: t,
         llvmType: "double",
-        type: "double",
-        local,
+        type: "double"
       };
     }
 
@@ -2485,8 +2577,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i32",
-        type: "int",
-        local,
+        type: "int"
       };
     }
 
@@ -2502,8 +2593,7 @@ entry:
       return {
         ptr: t,
         llvmType: "double",
-        type: "double",
-        local,
+        type: "double"
       };
     }
 
@@ -2517,8 +2607,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i1",
-        type: "bool",
-        local,
+        type: "bool"
       };
     }
 
@@ -2533,7 +2622,6 @@ entry:
         ptr: t,
         llvmType: "ptr",
         type: "string",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2552,7 +2640,6 @@ entry:
         ptr: t,
         llvmType: "ptr",
         type: "string",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2567,7 +2654,6 @@ entry:
         ptr: t,
         llvmType: "ptr",
         type: "string",
-        local,
         isTemp: fromTemporary,
       };
     }
@@ -2582,8 +2668,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i32",
-        type: "int",
-        local,
+        type: "int"
       };
     }
 
@@ -2600,8 +2685,7 @@ entry:
       return {
         ptr: t,
         llvmType: "double",
-        type: "double",
-        local,
+        type: "double"
       };
     }
 
@@ -2618,8 +2702,7 @@ entry:
       return {
         ptr: res,
         llvmType: "i1",
-        type: "bool",
-        local,
+        type: "bool"
       };
     }
 
@@ -3996,6 +4079,8 @@ entry:
     } else {
       structPtr = this.newTemp();
       this.emitAlloca(structPtr, llvmType);
+      this.emit(`store ${llvmType} zeroinitializer, ptr ${structPtr}`);
+      this.applyFieldInitializers(structPtr, structName, structInfo);
     }
 
     const seen = new Set();
@@ -4125,6 +4210,8 @@ entry:
           "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
         );
         const size = this.sizeOf(field.type);
+        if (!expr.isTemp) this.retainStructFields(expr.ptr, field.type);
+        this.releaseStructFields(fieldPtr, field.type);
         this.emit(
           `call void @llvm.memcpy.p0.p0.i64(ptr ${fieldPtr}, ptr ${expr.ptr}, i64 ${size}, i1 false)`,
         );
@@ -4137,6 +4224,20 @@ entry:
         rhsPtr = this.newTemp();
         this.emit(`${rhsPtr} = load ptr, ptr ${expr.ptr}`);
       }
+
+        if (!isListField && field.type === "string") {
+        
+        if (expr.isVarRef) {
+          this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          this.emit(`call void @zen_retain(ptr ${rhsPtr})`);
+        }
+        const old = this.newTemp();
+        this.emit(`${old} = load ptr, ptr ${fieldPtr}`);
+        this.emit(`store ptr ${rhsPtr}, ptr ${fieldPtr}`);
+        this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.emit(`call void @zen_release(ptr ${old})`);
+        continue;
+            }
       this.emit(`store ${field.llvmType} ${rhsPtr}, ptr ${fieldPtr}`);
     }
 

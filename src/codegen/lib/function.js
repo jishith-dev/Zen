@@ -231,6 +231,10 @@ export class HandleFunction {
         this.IRB.emit(
           `call void @llvm.memcpy.p0.p0.i64(ptr %sret, ptr ${expr.ptr}, i64 ${struct.byteSize}, i1 false)`,
         );
+        if (node.value.type !== "STRUCT_LITERAL" && !expr.isTemp) {
+          this.IRB.retainStructFields("%sret", funcType);
+        }
+        this.IRB.emitReturnReleases(null);
         this.IRB.emit("ret void");
         return;
       }
@@ -256,12 +260,15 @@ export class HandleFunction {
             `call void @llvm.memcpy.p0.p0.i64(` +
               `ptr %sret, ptr ${srcPtr}, i64 ${size}, i1 false)`,
           );
+          this.IRB.retainStructFields("%sret", funcType);
+          this.IRB.emitReturnReleases(null);
           this.IRB.emit("ret void");
           return;
         }
       }
 
       // Just emit ret (sret already populated by prior stores)
+      this.IRB.emitReturnReleases(null);
       this.IRB.emit("ret void");
       return;
     }

@@ -394,6 +394,7 @@ export class Variable {
       this.IRB.bindLineColumn(node);
 
       let srcPtr;
+      let srcIsTemp = false;
 
       if (!expression?.value) {
         this.IRB.emitError(
@@ -407,7 +408,9 @@ export class Variable {
         let t = this.IRB.emitStructLiteral(orgData.type, expression.value);
 
         srcPtr = t.ptr;
+        srcIsTemp = true;
       } else {
+        
         const rhs = this.expr.handleExpression(expression.value);
 
         if (!this.IRB.hasStruct(rhs.type)) {
@@ -419,6 +422,7 @@ export class Variable {
         }
 
         srcPtr = rhs.ptr;
+        srcIsTemp = !!rhs.isTemp;
       }
 
       const struct = this.IRB.getStruct(orgData.type);
@@ -443,6 +447,8 @@ export class Variable {
         "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
       );
 
+      if (!srcIsTemp) this.IRB.retainStructFields(srcPtr, orgData.type);
+      this.IRB.releaseStructFields(orgData.ptr, orgData.type);
       this.IRB.emit(
         `call void @llvm.memcpy.p0.p0.i64(ptr ${orgData.ptr}, ptr ${srcPtr}, i64 ${struct.byteSize}, i1 false)`,
       );
@@ -675,9 +681,12 @@ export class Variable {
             "llvm.memcpy",
             "declare void @llvm.memcpy(ptr, ptr, i64, i1)",
           );
+            if (!valExpr.isTemp) this.IRB.retainStructFields(valExpr.ptr, valExpr.type);
+          if (!isVarDecl) this.IRB.releaseStructFields(ptr, valExpr.type);
           this.IRB.emit(
             `call void @llvm.memcpy(ptr ${ptr}, ptr ${valExpr.ptr}, i64 ${size}, i1 false)`,
           );
+          if (isVarDecl && !globalScope) this.IRB.ownStruct(ptr, valExpr.type);
         }
             } else if (valExpr.type === "string" && !valExpr.isList) {
         // natives and methods return a +1 string: move it in, release the old one on reassign
@@ -833,9 +842,12 @@ export class Variable {
             "declare void @llvm.memcpy(ptr, ptr, i64, i1)",
           );
 
+         if (!val.isTemp) this.IRB.retainStructFields(val.ptr, val.type);
+          if (!isVarDecl) this.IRB.releaseStructFields(ptr, val.type);
           this.IRB.emit(
             `call void @llvm.memcpy(ptr ${ptr}, ptr ${val.ptr}, i64 ${size}, i1 false)`,
           );
+          if (isVarDecl && !globalScope) this.IRB.ownStruct(ptr, val.type);
         }
       }
         } else if (dataType === "string") {

@@ -226,6 +226,7 @@ export class Call {
           local: [],
           global: [],
           isVarRef: false,
+          isTemp: true,
         };
       } else if (arg.type === "FUNCTION_DECLARATION") {
         if (!this.IRB.stdlibMode) {
@@ -355,7 +356,7 @@ export class Call {
         type: fn.returnType,
         llvmType: llvmRetType,
         local: asStatement ? [] : local,
-        global: asStatement ? [] : local,
+        global: asStatement ? [] : global,
       };
     }
 
@@ -498,7 +499,7 @@ export class Call {
           );
 
           for (const a of args) {
-            if (a.type === "string" && a.isTemp) {
+            if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
               this.IRB.declareOneTime(
                 "_zen_string_free",
                 "declare void @_zen_string_free(ptr)",
@@ -506,6 +507,8 @@ export class Call {
               local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
             }
           }
+
+          this.IRB.releaseTempStructArgs(args, local);
 
           return {
             ptr: tmp,
@@ -515,6 +518,7 @@ export class Call {
             needsLoad: false,
             local: local,
             global: global,
+            isTemp: true,
           };
         } else if (isStruct) {
           const tmp = this.IRB.newTemp();
@@ -530,12 +534,14 @@ export class Call {
           callTmp = tmp;
 
           for (const a of args) {
-            if (a.type === "string" && (a.isTemp || a.isLiteral)) {
+            if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
               this.IRB.declareOneTime(
                 "_zen_string_free",
                 "declare void @_zen_string_free(ptr)",
               );
               local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
+
+              this.IRB.releaseTempStructArgs(args, local);
             }
           }
         } else {
@@ -563,11 +569,12 @@ export class Call {
           }
 
           for (const a of args) {
-            if (a.type === "string" && (a.isTemp || a.isLiteral)) {
+            if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
               this.IRB.declareOneTime(
                 "_zen_string_free",
                 "declare void @_zen_string_free(ptr)",
               );
+              this.IRB.releaseTempStructArgs(args, local);
               local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
             }
           }
@@ -582,11 +589,12 @@ export class Call {
         );
 
         for (const a of args) {
-          if (a.type === "string" && (a.isTemp || a.isLiteral)) {
+          if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
             this.IRB.declareOneTime(
               "_zen_string_free",
               "declare void @_zen_string_free(ptr)",
             );
+            this.IRB.releaseTempStructArgs(args, local);
             local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
           }
         }
@@ -663,6 +671,8 @@ export class Call {
     if (fn.returnType === "void" || isStruct) {
       // STRUCT RETURN
 
+      this.IRB.releaseTempStructArgs(args, local);
+      
       if (isNativeABI) {
         const tmp = this.IRB.newTemp();
 
@@ -680,6 +690,7 @@ export class Call {
           type: fn.returnType,
           llvmType: "ptr",
           isStruct: true,
+          isTemp: true,
           needsLoad: false,
           local: asStatement ? [] : local,
           global: asStatement ? [] : global,
@@ -695,6 +706,17 @@ export class Call {
           `call void ${isFunctionParam ? fn.ptr : `@${mangledName}`}(${callArgs.join(", ")})`,
         );
 
+        for (const a of args) {
+          this.IRB.releaseTempStructArgs(args, local);
+          if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
+            this.IRB.declareOneTime(
+              "_zen_string_free",
+              "declare void @_zen_string_free(ptr)",
+            );
+            local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
+          }
+        }
+
         return {
           ptr: tmp,
           type: fn.returnType,
@@ -702,6 +724,7 @@ export class Call {
           isStruct: true,
           local: local,
           global: global,
+          isTemp: true,
         };
       }
 
@@ -730,7 +753,8 @@ export class Call {
       }
 
       for (const a of args) {
-        if (a.type === "string" && (a.isTemp || a?.isLiteral)) {
+        this.IRB.releaseTempStructArgs(args, local);
+        if (a.type === "string" && (a.isTemp || a?.kind === "literal")) {
           this.IRB.declareOneTime(
             "_zen_string_free",
             "declare void @_zen_string_free(ptr)",
@@ -764,7 +788,8 @@ export class Call {
     local.push(`${tmp} = call ${llvmRetType} ${target}(${argStr.join(", ")})`);
 
     for (const a of args) {
-      if (a.type === "string" && (a.isTemp || a?.isLiteral)) {
+      this.IRB.releaseTempStructArgs(args, local);
+      if (a.type === "string" && (a.isTemp || a?.kind === "literal")) {
         this.IRB.declareOneTime(
           "_zen_string_free",
           "declare void @_zen_string_free(ptr)",

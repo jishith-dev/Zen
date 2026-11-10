@@ -75,8 +75,7 @@ export class Type {
       );
     }
     const cast = this.IRB.castExpression(expr, "int", "Int", node);
-    this.IRB.emit(cast?.local.join("\n"));
-
+    
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
     return {
@@ -113,8 +112,7 @@ export class Type {
       );
     }
     const cast = this.IRB.castExpression(expr, "long", "Long", node);
-    this.IRB.emit(cast?.local.join("\n"));
-
+    
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
     return {
@@ -152,8 +150,6 @@ export class Type {
     }
     const cast = this.IRB.castExpression(expr, "int", "asciiToInt", node);
 
-    this.IRB.emit(cast?.local.join("\n"));
-
     this.IRB.cleanupBuiltinStringTemps([expr]);
     return {
       ptr: cast.ptr,
@@ -188,8 +184,7 @@ export class Type {
     this.IRB.emitExpr(expr);
 
     const cast = this.IRB.castExpression(expr, "double", "Double", node);
-    this.IRB.emit(cast?.local.join("\n"));
-
+    
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
     return {
@@ -225,7 +220,6 @@ export class Type {
     this.IRB.emitExpr(expr);
 
     const cast = this.IRB.castExpression(expr, "bool", "Bool", node);
-    this.IRB.emit(cast?.local.join("\n"));
 
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
@@ -265,7 +259,6 @@ export class Type {
     if (expr.type === "string") return { ...expr, local: [], global: [] };
 
     const cast = this.IRB.castExpression(expr, "string", "String", node);
-    this.IRB.emit(cast?.local.join("\n"));
 
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
@@ -303,7 +296,6 @@ export class Type {
     this.IRB.emitExpr(expr);
 
     const cast = this.IRB.castExpression(expr, "string", "intToAscii", node);
-    this.IRB.emit(cast?.local.join("\n"));
 
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
@@ -374,8 +366,6 @@ export class Type {
     this.IRB.emitExpr(expr);
 
     const cast = this.IRB.castExpression(expr, "byte", "Byte", node);
-
-    this.IRB.emit(cast?.local.join("\n"));
 
     return {
       ptr: cast.ptr,
