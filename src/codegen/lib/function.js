@@ -527,7 +527,7 @@ export class HandleFunction {
     }
 
     this.IRB.enterScope();
-    this.IRB.fnDepthStack.push(this.IRB.ownedStack.length);
+    this.IRB.fnDepthStack.push(this.IRB.ownedStack.length - 1);
 
     // do not make function signature if it's auto
     if (returnType !== "auto") {
@@ -703,6 +703,12 @@ export class HandleFunction {
         // store incoming param (p.temp)
         local.push(`store ${p.llvmType} ${p.temp}, ptr ${ptr}`);
 
+        if (p.type === "string") {
+          this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          local.push(`call void @zen_retain(ptr ${p.temp})`);
+          this.IRB.ownString(ptr);
+        }
+
         // update symbol table
         this.IRB.setVar(
           p.name,
@@ -736,6 +742,7 @@ export class HandleFunction {
     }
 
     if (!this.hasGuaranteedReturn(node.body)) {
+      this.IRB.releaseTopScope();
       if (returnType === "int") {
         this.IRB.emit("ret i32 0");
       } else if (returnType === "bool") {
