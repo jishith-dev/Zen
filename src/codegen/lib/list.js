@@ -119,6 +119,8 @@ export class ZenList {
           const tmp = this.IRB.newTemp();
           this.IRB.emitAlloca(tmp, `ptr`);
           this.IRB.emit(`store ptr ${listVal}, ptr ${tmp}`);
+          this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
           this.IRB.emit(
             `call void @_zen_list_push(ptr ${listPtr}, ptr ${tmp})`,
           );
@@ -223,6 +225,10 @@ export class ZenList {
       const elementLLVM = this.IRB.getListElementLLVM(generic);
       const tmp = this.IRB.newTemp();
       this.IRB.emitAlloca(tmp, `${elementLLVM}`);
+      if (expr.type === "string" && !expr.isList && expr.isVarRef) {
+  this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+  this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
+      }
       let valueToStore = expr.ptr;
 
       this.IRB.emit(`store ${elementLLVM} ${valueToStore}, ptr ${tmp}`);
@@ -293,6 +299,10 @@ export class ZenList {
       }
 
       rootList = t ? t : expr.ptr;
+      if (expr.isVarRef) {
+  this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+  this.IRB.emit(`call void @zen_retain(ptr ${rootList})`);
+      }
     }
 
     // REAL LIST LITERAL
@@ -391,10 +401,12 @@ export class ZenList {
       this.IRB.globals.push(`${ptr} = global ptr null`);
 
       this.IRB.emit(`store ptr ${rootList}, ptr ${ptr}`);
+      
     } else {
       this.IRB.emitAlloca(ptr, `ptr`);
 
       this.IRB.emit(`store ptr ${rootList}, ptr ${ptr}`);
+      this.IRB.ownString(ptr);
     }
 
     // SYMBOL TABLE

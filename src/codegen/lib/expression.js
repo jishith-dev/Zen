@@ -310,6 +310,8 @@ export class Expression {
               const tmp = this.IRB.newTemp();
               this.IRB.emitAlloca(tmp, `ptr`);
               this.IRB.emit(`store ptr ${listVal}, ptr ${tmp}`);
+              this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               this.IRB.emit(
                 `call void @_zen_list_push(ptr ${listPtr}, ptr ${tmp})`,
               );
@@ -393,6 +395,12 @@ export class Expression {
           const elementLLVM = this.IRB.getListElementLLVM(generic);
           const tmp = this.IRB.newTemp();
           this.IRB.emitAlloca(tmp, `${elementLLVM}`);
+
+          if (expr.type === "string" && !expr.isList && expr.isVarRef) {
+  this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+  this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
+          }
+          
           let valueToStore = expr.ptr;
 
           this.IRB.emit(`store ${elementLLVM} ${valueToStore}, ptr ${tmp}`);
@@ -1471,6 +1479,31 @@ export class Expression {
             isStruct &&
             this.IRB.getStruct(base.type)?.isBuiltin &&
             this.IRB.getStruct(base.type)?.isOpaque;
+
+                    if (base.isDirectCall && !isStruct) {
+            const ll = isNested ? "ptr" : this.IRB.getLLVMType(base.type);
+            const elem = this.IRB.newTemp();
+            local.push(`${elem} = load ${ll}, ptr ${elemPtr}`);
+            if (ll === "ptr") {
+              this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+              local.push(`call void @zen_retain(ptr ${elem})`);
+            }
+            this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+            local.push(`call void @zen_release(ptr ${listTemp})`);
+            return {
+              ptr: elem,
+              type: base.type,
+              isList: isNested,
+              isTemp: ll === "ptr",
+              generic: normalizedGeneric,
+              llvmType: ll,
+              endLabel: null,
+              postOrPrefix: false,
+              isArray: false,
+              isStruct: false,
+              needsLoad: false,
+            };
+                    }
 
           return {
             ptr: elemPtr,

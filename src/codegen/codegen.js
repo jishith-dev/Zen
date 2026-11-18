@@ -487,9 +487,18 @@ define void @_assignSeed () {
         this.block.block(node, false);
         break;
 
-      case "CALL":
-        this.call.handleCall(node, true);
+      case "CALL": {
+        const res = this.call.handleCall(node, true);
+        if (
+          res?.isDirectCall &&
+          !node.callee &&
+          (res.isList || res.type === "string")
+        ) {
+          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.IRB.emit(`call void @zen_release(ptr ${res.ptr})`);
+        }
         break;
+      }
 
       default:
         this.IRB.emitError("InternalError", `Unknown node type ${type}`, node);

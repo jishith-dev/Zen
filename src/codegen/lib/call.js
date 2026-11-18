@@ -680,6 +680,8 @@ export class Call {
           `${tmp} = call ptr ${isFunctionParam ? fn.ptr : `@${mangledName}`}(${argStr.join(", ")})`,
         );
 
+        this.IRB.releaseTempListArgs(args, local);
+
         if (asStatement) {
           this.IRB.emit(local.join("\n"));
           this.IRB.globals.push(global.join("\n"));
@@ -716,6 +718,7 @@ export class Call {
             local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
           }
         }
+        this.IRB.releaseTempListArgs(args, local);
 
         return {
           ptr: tmp,
@@ -762,6 +765,7 @@ export class Call {
           local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
         }
       }
+      this.IRB.releaseTempListArgs(args, local);
 
       if (asStatement) {
         this.IRB.emit(local.join("\n"));
@@ -797,10 +801,12 @@ export class Call {
         local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
       }
     }
+    this.IRB.releaseTempListArgs(args, local);
 
     if (asStatement) {
       this.IRB.emit(local.join("\n"));
       this.IRB.globals.push(global.join("\n"));
+            
     }
 
     const isList = fn.returnType === "List";

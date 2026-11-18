@@ -319,7 +319,7 @@ export class HandleFunction {
         });
       }
 
-      if (expr?.fromParam || expr?.isListLiteral || expr?.needsLoad === false) {
+    /*  if (expr?.fromParam || expr?.isListLiteral || expr?.needsLoad === false) {
         // param already holds list pointer
         this.IRB.emit(`ret ptr ${expr.ptr}`);
       } else {
@@ -329,7 +329,17 @@ export class HandleFunction {
         this.IRB.emit(`ret ptr ${t}`);
       }
 
-      return;
+      return;*/ 
+      let retVal;
+if (expr?.fromParam || expr?.isListLiteral || expr?.needsLoad === false) {
+  retVal = expr.ptr;
+} else {
+  retVal = this.IRB.newTemp();
+  this.IRB.emit(`${retVal} = load ptr, ptr ${expr.ptr}`);
+}
+this.IRB.emitListReturnReleases(expr, retVal);
+this.IRB.emit(`ret ptr ${retVal}`);
+return;
     }
 
     // type check

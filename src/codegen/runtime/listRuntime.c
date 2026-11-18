@@ -1,3 +1,4 @@
+#include "zenArc.h"
 #ifdef _WIN32
 #define strdup _strdup
 #include <windows.h>
@@ -31,13 +32,15 @@ typedef struct {
 
 #define ZEN_LIST_STRING 4
 
-// TEMP until lists move to ARC: lists leak their children for now
-static void _zen_list_free_child(ZenList *child) { (void)child; }
-static void _zen_list_free_leaf(ZenList *list, int index) { (void)list; (void)index; }
+static void _zen_list_free_child(ZenList *child) { zen_release(child); }
+static void _zen_list_free_leaf(ZenList *list, int index) {
+  if (list->deepestType == ZEN_LIST_STRING)
+    zen_release(((char **)list->data)[index]);
+}
 
 ZenList *_zen_list_new(size_t element_size) {
 
-  ZenList *list = (ZenList *)malloc(sizeof(ZenList));
+  ZenList *list = (ZenList *)zen_alloc(sizeof(ZenList), ZEN_TYPE_LIST);
 
   if (list == NULL) {
     fprintf(stderr, "[Zen RuntimeError]\n"
@@ -203,29 +206,7 @@ void _zen_list_remove(ZenList *list, int index) {
   list->size--;
 }
 
-// TEMP: void now later arc should be static
-void _zen_list_free(ZenList *list) {
-
-  if (!list)
-    return;
-
-  if (list->data) {
-    if (list->depth > 1) {
-      for (int i = 0; i < list->size; i++) {
-        ZenList *child = ((ZenList **)list->data)[i];
-        if (child)
-          _zen_list_free_child(child);
-      }
-    } else {
-      for (int i = 0; i < list->size; i++) {
-        _zen_list_free_leaf(list, i);
-      }
-    }
-  }
-
-  free(list->data);
-  free(list);
-}
+void _zen_list_free(ZenList *list) { zen_release(list); }
 
 void _zen_list_clear(ZenList *list) {
 
@@ -247,6 +228,16 @@ void _zen_list_clear(ZenList *list) {
   }
 
   list->size = 0;
+}
+
+static void _zen_list_destroy(void *object) {
+  ZenList *list = (ZenList *)object;
+  _zen_list_clear(list);
+  free(list->data);
+}
+
+__attribute__((constructor)) static void _zen_list_register(void) {
+  zen_register_destroy(ZEN_TYPE_LIST, _zen_list_destroy);
 }
 
 ZenList *zen_va_ints(int count, va_list args) {
@@ -311,7 +302,7 @@ ZenList *_sys_argv(int argc, char **argv) {
   ZenList *list = _zen_list_new(sizeof(char *));
 
   for (int i = 0; i < argc; i++) {
-    char *arg = strdup(argv[i]);
+    char *arg = zen_string_new(argv[i]);
     _zen_list_push(list, &arg);
   }
 
@@ -321,7 +312,7 @@ ZenList *_sys_argv(int argc, char **argv) {
 char *_zen_list_join(ZenList *list, const char *sep) {
 
   if (list->size == 0) {
-    return strdup("");
+    return zen_string_new("");
   }
 
   size_t total = 1;
@@ -337,7 +328,7 @@ char *_zen_list_join(ZenList *list, const char *sep) {
     }
   }
 
-  char *result = malloc(total);
+  char *result = zen_string_alloc(total - 1);
   result[0] = '\0';
 
   for (int i = 0; i < list->size; i++) {
@@ -1038,10 +1029,10 @@ ZenList *_zen_strToBytes(const char *str) {
 
 char *_zen_bytesToStr(ZenList *list) {
   if (list == NULL || list->data == NULL || list->size == 0) {
-    return strdup("");
+    return zen_string_new("");
   }
 
-  char *str = malloc((size_t)list->size + 1);
+  char *str = zen_string_alloc(list->size);
 
   if (str == NULL) {
     fprintf(stderr, "[Zen RuntimeError]\n"
@@ -1452,7 +1443,7 @@ ZenList *_fs_listDir(const char *path) {
     if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0)
       continue;
 
-    char *name = strdup(fd.cFileName);
+    char *name = zen_string_new(fd.cFileName);
     if (name)
       _zen_list_push(list, &name);
   } while (FindNextFileA(h, &fd));
@@ -1468,7 +1459,7 @@ ZenList *_fs_listDir(const char *path) {
     if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
       continue;
 
-    char *name = strdup(e->d_name);
+    char *name = zen_string_new(e->d_name);
     if (name)
       _zen_list_push(list, &name);
   }
@@ -1493,7 +1484,7 @@ static void _zen_list_flat_into(ZenList *out, ZenList *list, int depth, int isSt
       _zen_list_flat_into(out, child, depth - 1, isString);
     } else if (isString) {
       char *s = ((char **)list->data)[i];
-      char *copy = s ? strdup(s) : NULL;
+      char *copy = s ? zen_string_new(s) : NULL;
       _zen_list_push(out, &copy);
     } else {
       _zen_list_push(out, (char *)list->data + (size_t)i * list->element_size);

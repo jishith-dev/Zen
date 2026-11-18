@@ -1030,6 +1030,30 @@ releaseTempStructArgs(args, local) {
     this.releaseOwned(depth, skipSlot);
   }
 
+  emitListReturnReleases(expr, retVal) {
+  const depth = this.fnDepthStack[this.fnDepthStack.length - 1] ?? 0;
+  let skipSlot = null;
+  const isOwnedTemp = expr.isListLiteral || expr.isDirectCall || expr.isTemp;
+  if (!isOwnedTemp) {
+    if (expr.isVarRef && !expr.fromParam && this.isOwnedString(expr.addr)) {
+      skipSlot = expr.addr; // returning a local: its reference moves out
+    } else {
+      this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+      this.emit(`call void @zen_retain(ptr ${retVal})`); // param/global/field/element: caller gets its own
+    }
+  }
+  this.releaseOwned(depth, skipSlot);
+}
+
+releaseTempListArgs(argExprs, local) {
+  for (const a of argExprs) {
+    if (!a?.isList || a.needsLoad) continue;
+    if (!(a.isListLiteral || a.isDirectCall || a.isTemp)) continue;
+    this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+    local.push(`call void @zen_release(ptr ${a.ptr})`);
+  }
+}
+
   hasVar(name) {
     for (let i = this.symbolTable.length - 1; i >= 0; i--) {
       if (this.symbolTable[i].has(name)) {
@@ -2987,7 +3011,16 @@ entry:
     this.emitError("TypeError", `Cannot cast '${type}' to ptr`, node);
   }
 
-  handleListProperty(
+  handleListProperty(listPtr, object, field, node) {
+  const res = this.handleListPropertyImpl(listPtr, object, field, node);
+  if (object?.isListLiteral || object?.isDirectCall || object?.isTemp) {
+    this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+    this.emit(`call void @zen_release(ptr ${listPtr})`);
+  }
+  return res;
+  }
+
+  handleListPropertyImpl(
     listPtr,
     object,
     field,
@@ -3159,6 +3192,11 @@ entry:
           t = arg.ptr;
         }
 
+        if (arg.isVarRef && (arg.isList || arg.type === "string")) {
+  this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+  this.emit(`call void @zen_retain(ptr ${t})`);
+        }
+
         this.emit(`store ${llvmType} ${t}, ptr ${tmp}`);
         this.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${tmp})`);
 
@@ -3227,6 +3265,7 @@ entry:
             local: [],
             global: [],
             isList: true,
+            isTemp: true,
             generic: nextGeneric,
             needsLoad: false,
           };
@@ -3250,6 +3289,7 @@ entry:
           local: [],
           global: [],
           isList: false,
+          isTemp: type === "string",
           generic: null,
         };
       }
@@ -3359,6 +3399,11 @@ entry:
         const val = this.newTemp();
         this.emit(`${val} = call i1 @${fnName}(ptr ${listPtr}, ptr ${tmp})`);
 
+        if (expType === "string" && (arg.isTemp || arg.kind === "literal")) {
+  this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+  this.emit(`call void @zen_release(ptr ${ptr})`);
+        }
+
         return {
           ptr: val,
           type: "bool",
@@ -3424,6 +3469,11 @@ entry:
         const val = this.newTemp();
         this.emit(`${val} = call i32 @${fnName}(ptr ${listPtr}, ptr ${tmp})`);
 
+        if (expType === "string" && (arg.isTemp || arg.kind === "literal")) {
+  this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+  this.emit(`call void @zen_release(ptr ${ptr})`);
+        }
+
         return {
           ptr: val,
           type: "int",
@@ -3463,6 +3513,7 @@ entry:
         const sepNode = node.args?.[0];
 
         let sepPtr;
+        let sepTemp = null;
         if (sepNode) {
           const sep = this.expr.handleExpression(sepNode);
 
@@ -3476,23 +3527,31 @@ entry:
 
           this.emitExpr(sep);
           sepPtr = sep.ptr;
+          if (sep.isTemp || sep.kind === "literal") sepTemp = sep.ptr;
         } else {
-          sepPtr = this.newGlobalStringEmit("").name;
+  sepPtr = this.newGlobalStringEmit("").name;
+  sepTemp = sepPtr;
         }
 
         const val = this.newTemp();
 
-        this.emit(
-          `${val} = call ptr @_zen_list_join(ptr ${listPtr}, ptr ${sepPtr})`,
-        );
+this.emit(
+  `${val} = call ptr @_zen_list_join(ptr ${listPtr}, ptr ${sepPtr})`,
+);
 
-        return {
-          ptr: val,
-          type: "string",
-          llvmType: "ptr",
-          local: [],
-          global: [],
-        };
+if (sepTemp) {
+  this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+  this.emit(`call void @zen_release(ptr ${sepTemp})`);
+}
+
+return {
+  ptr: val,
+  type: "string",
+  llvmType: "ptr",
+  local: [],
+  global: [],
+  isTemp: true,
+};
       }
 
       case "remove": {
@@ -3571,6 +3630,11 @@ entry:
 
         this.emit(`call void @${fnName}(ptr ${listPtr}, ${llvmType} ${value})`);
 
+        if (expType === "string" && (arg.isTemp || arg.kind === "literal")) {
+  this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+  this.emit(`call void @zen_release(ptr ${value})`);
+        }
+        
         return {
           ptr: null,
           type: "void",
@@ -3777,6 +3841,7 @@ entry:
           global: [],
           isList: true,
           generic: { type: "List", generic: { type: leaf } },
+          isDirectCall: true,
           needsLoad: false,
         };
       }
