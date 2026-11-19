@@ -993,6 +993,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
              } else {
                 local.push(`call void @${possibleMethod}(${args.join(", ")})`);
                 this.IRB.freeTempStringArgs(callArgs, local);
+                if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
               }
 
              this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
@@ -1053,6 +1054,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 `call void @${possibleMethod}(${sretArgs.join(", ")})`,
               );
               this.IRB.freeTempStringArgs(callArgs, local);
+              if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
 
               this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
               
@@ -1063,6 +1065,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 isStruct: true,
                 isVarRef: false,
                 isTemp: true,
+                isUserMethod: true,
                 local,
                 global: [],
               };
@@ -1075,6 +1078,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               `${tmp} = call ${retType} @${possibleMethod}(${args.join(", ")})`,
             );
             this.IRB.freeTempStringArgs(callArgs, local);
+            if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
 
             this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
 
@@ -1093,6 +1097,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               isVarRef: false,
               needsLoad: false,
               isDirectCall: true,
+              isUserMethod: true,
             };
           }
 
@@ -1172,6 +1177,26 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
             "ZenList",
             "%ZenList = type { ptr, i32, i32, i64, i32, i32 }",
           );
+
+              if (object?.isTemp && object?.isStruct && !object?.fromParam) {
+            const lv = this.IRB.newTemp();
+            this.IRB.emit(`${lv} = load ptr, ptr ${basePtr}`);
+            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+            this.IRB.emit(`call void @zen_retain(ptr ${lv})`);
+            this.IRB.releaseStructFields(object.ptr, object.type);
+            return {
+              ptr: lv,
+              type: fieldInfo.type,
+              llvmType: "ptr",
+              local: [],
+              global: [],
+              isList: true,
+              isTemp: true,
+              isVarRef: false,
+              generic: fieldInfo.generic,
+              needsLoad: false,
+            };
+              }
 
           return {
             ptr: basePtr,

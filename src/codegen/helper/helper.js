@@ -943,24 +943,25 @@ export class IRBuilder {
     this.freeTempStructArgs(argExprs, local);
     }
 
-  // calls fn(fieldPtr) for every string held by the struct at ptr, nested structs included
-    forEachStringField(ptr, structName, fn, put = (l) => this.emit(l)) {
+  forEachStringField(ptr, structName, fn, put = (l) => this.emit(l), includeLists = false) {
     const info = this.getStruct(structName);
     for (const f of info.layout) {
-      if (f.isList || f.dimensions?.length) continue;
-      const isString = f.type === "string";
+      if (f.dimensions?.length) continue;
+      if (f.isList && !includeLists) continue;
+      const isLeaf = f.isList || f.type === "string";
       const isUserStruct =
-        !isString && this.hasStruct(f.type) && !this.getStruct(f.type).isBuiltin;
-      if (!isString && !isUserStruct) continue;
+        !isLeaf && this.hasStruct(f.type) && !this.getStruct(f.type).isBuiltin;
+      if (!isLeaf && !isUserStruct) continue;
       const fp = this.newTemp();
       put(
         `${fp} = getelementptr %${structName}, ptr ${ptr}, i32 0, i32 ${f.index}`,
       );
-      if (isString) fn(fp);
-      else this.forEachStringField(fp, f.type, fn, put);
+      if (isLeaf) fn(fp);
+      else this.forEachStringField(fp, f.type, fn, put, includeLists);
     }
   }
 
+  
   releaseStructFields(ptr, structName, out = null) {
     const put = out ? (l) => out.push(l) : (l) => this.emit(l);
     this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
@@ -973,6 +974,7 @@ export class IRBuilder {
         put(`call void @zen_release(ptr ${v})`);
       },
       put,
+      true
     );
   }
 
@@ -1005,7 +1007,7 @@ releaseTempStructArgs(args, local) {
       const v = this.newTemp();
       this.emit(`${v} = load ptr, ptr ${fp}`);
       this.emit(`call void @zen_retain(ptr ${v})`);
-    });
+    }, undefined, true);
   }
 
   releaseTopScope() {
@@ -1397,7 +1399,7 @@ releaseTempListArgs(argExprs, local) {
           ptr: temp,
           name: p.name,
           type: p.type.generic.type,
-          generic: { generic: p.type.generic },
+          generic: { type: "List", generic: p.type.generic },
           llvmType: "ptr",
           isList: true,
           isConstant: p.isConstant
@@ -4064,6 +4066,14 @@ return {
     const listPtr = this.newTemp();
     this.emit(`${listPtr} = call ptr @_zen_list_new(i64 ${elementSize})`);
 
+        this.declareOneTime(
+      "zen_list_set_meta",
+      "declare void @_zen_list_set_meta(ptr, i32, i32)",
+    );
+    this.emit(
+      `call void @_zen_list_set_meta(ptr ${listPtr}, i32 ${this.getListDepth(elementGeneric)}, i32 ${this.getListTypeCode(this.getDeepestGeneric(elementGeneric))})`,
+    );
+
     const pushPtrValue = (valuePtr) => {
       const tmp = this.newTemp();
       this.emitAlloca(tmp, "ptr");
@@ -4193,7 +4203,12 @@ return {
           field.generic,
           { structName, fieldName: prop.key },
         );
+        
+        const oldList = this.newTemp();
+        this.emit(`${oldList} = load ptr, ptr ${fieldPtr}`);
         this.emit(`store ptr ${listPtr}, ptr ${fieldPtr}`);
+        this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.emit(`call void @zen_release(ptr ${oldList})`);
         continue;
       }
 
@@ -4303,6 +4318,20 @@ return {
         this.emit(`call void @zen_release(ptr ${old})`);
         continue;
             }
+
+            if (isListField) {
+        if (!(expr.isListLiteral || expr.isDirectCall || expr.isTemp)) {
+          this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          this.emit(`call void @zen_retain(ptr ${rhsPtr})`);
+        }
+        const oldL = this.newTemp();
+        this.emit(`${oldL} = load ptr, ptr ${fieldPtr}`);
+        this.emit(`store ptr ${rhsPtr}, ptr ${fieldPtr}`);
+        this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.emit(`call void @zen_release(ptr ${oldL})`);
+        continue;
+            }
+      
       this.emit(`store ${field.llvmType} ${rhsPtr}, ptr ${fieldPtr}`);
     }
 
@@ -5405,6 +5434,14 @@ return {
 
           this.emit(`${listPtr} = call ptr @_zen_list_new(i64 ${elementSize})`);
 
+            this.declareOneTime(
+            "zen_list_set_meta",
+            "declare void @_zen_list_set_meta(ptr, i32, i32)",
+          );
+          this.emit(
+            `call void @_zen_list_set_meta(ptr ${listPtr}, i32 ${this.getListDepth(field.generic)}, i32 ${this.getListTypeCode(this.getDeepestGeneric(field.generic))})`,
+          );
+
           this.emit(`store ptr ${listPtr}, ptr ${fieldPtr}`);
 
           continue;
@@ -5453,6 +5490,14 @@ return {
         const listPtr = this.newTemp();
 
         this.emit(`${listPtr} = call ptr @_zen_list_new(i64 ${elementSize})`);
+
+        this.declareOneTime(
+          "zen_list_set_meta",
+          "declare void @_zen_list_set_meta(ptr, i32, i32)",
+        );
+        this.emit(
+          `call void @_zen_list_set_meta(ptr ${listPtr}, i32 ${this.getListDepth(field.generic)}, i32 ${this.getListTypeCode(this.getDeepestGeneric(field.generic))})`,
+        );
 
         for (const el of field.value.elements) {
           if (el.type === "ARRAY") {
@@ -5668,6 +5713,7 @@ return {
   }
 
   typeDepth(x) {
+    
     const p = this.parseType(this.typeOf(x));
     return p ? p.depth : 0;
   }

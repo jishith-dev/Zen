@@ -505,8 +505,11 @@ const isStructCopy =
 
       const fieldType = structInfo.layout[fieldIndex].type;
 
-      if (!isList && fieldType === "string") {
-        if (value.isVarRef) {
+            if (isList || fieldType === "string") {
+        const needsRetain = isList
+          ? !(value.isListLiteral || value.isDirectCall || value.isTemp)
+          : value.isVarRef;
+        if (needsRetain) {
           this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
           this.IRB.emit(`call void @zen_retain(ptr ${ptrValue})`);
         }
@@ -516,7 +519,7 @@ const isStructCopy =
         this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
         this.IRB.emit(`call void @zen_release(ptr ${oldVal})`);
         return;
-      }
+            }
       
 const freeFn = isList ? "_zen_list_free" : fieldType === "string" ? "_zen_string_free" : null;
 const freeKey = isList ? "zen_list_free" : "_zen_string_free";

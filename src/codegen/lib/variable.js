@@ -251,9 +251,18 @@ export class Variable {
         isAwait: expression.isAwait,
       };
 
-      const valExpr = this.expr.handleExpression(fakeNode);
+            const valExpr = this.expr.handleExpression(fakeNode);
 
       this.IRB.emitExpr(valExpr);
+
+      if (valExpr?.isUserMethod) {
+        if (valExpr.isDirectCall && (valExpr.isList || valExpr.type === "string")) {
+          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.IRB.emit(`call void @zen_release(ptr ${valExpr.ptr})`);
+        } else if (valExpr.isStruct && !valExpr.isList) {
+          this.IRB.releaseStructFields(valExpr.ptr, valExpr.type);
+        }
+      }
       return;
     }
 

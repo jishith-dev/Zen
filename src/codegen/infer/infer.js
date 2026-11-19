@@ -837,6 +837,23 @@ export class InferType {
             const o = this.inferFull(node.callee.object);
             if (o?.startsWith("List<")) return o.slice(5, -1);
           }
+
+              const { base } = this.IRB.resolveMemberChain(node.callee);
+          const nsv =
+            base?.type === "variable"
+              ? this.IRB.getVar(base.name, node.callee)
+              : null;
+          if (!(nsv && nsv.type === "namespace")) {
+            const ot = this.inferFull(node.callee.object);
+            if (
+              ot &&
+              this.IRB.hasStruct(ot) &&
+              !this.IRB.getStruct(ot).isBuiltin
+            ) {
+              const mfn = this.IRB.getFunction(`${ot}_${f}`, node);
+              if (mfn?.generic) return this.IRB.typeOf(mfn.generic);
+            }
+          }
           return this.infer(node);
         }
         if (

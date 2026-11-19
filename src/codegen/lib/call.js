@@ -108,7 +108,8 @@ export class Call {
         generic: valExpr?.generic,
         isStruct: valExpr?.isStruct,
         needsLoad: valExpr?.needsLoad,
-        isTemp: valExpr?.isTemp
+        isTemp: valExpr?.isTemp,
+        isUserMethod: valExpr?.isUserMethod,
       };
     }
 
