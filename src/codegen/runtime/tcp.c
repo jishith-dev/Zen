@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include "zenArc.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -143,11 +144,7 @@ ZenTcp *_net_connect(const char *host, int port) {
     return NULL;
   }
 
-  ZenTcp *tcp = malloc(sizeof(ZenTcp));
-  if (!tcp) {
-    zen_close_socket(connected);
-    return NULL;
-  }
+  ZenTcp *tcp = zen_alloc(sizeof(ZenTcp), ZEN_TYPE_TCP);
 
   tcp->socket = connected;
   tcp->open = true;
@@ -209,11 +206,7 @@ ZenTcpServer *_net_listen(int port) {
     return NULL;
   }
 
-  ZenTcpServer *server = malloc(sizeof(ZenTcpServer));
-  if (!server) {
-    zen_close_socket(s);
-    return NULL;
-  }
+  ZenTcpServer *server = zen_alloc(sizeof(ZenTcpServer), ZEN_TYPE_TCP_SERVER);
 
   server->socket = s;
   server->open = true;
@@ -290,8 +283,6 @@ void _zen_tcp_close(ZenTcp *tcp) {
     zen_close_socket(tcp->socket);
     tcp->open = false;
   }
-
-  free(tcp);
 }
 
 bool _zen_tcp_isOpen(ZenTcp *tcp) { return tcp != NULL && tcp->open; }
@@ -306,11 +297,7 @@ ZenTcp *_zen_tcp_accept(ZenTcpServer *server) {
     return NULL;
   }
 
-  ZenTcp *tcp = malloc(sizeof(ZenTcp));
-  if (!tcp) {
-    zen_close_socket(client);
-    return NULL;
-  }
+  ZenTcp *tcp = zen_alloc(sizeof(ZenTcp), ZEN_TYPE_TCP);
 
   tcp->socket = client;
   tcp->open = true;
@@ -325,8 +312,14 @@ void _zen_tcp_server_close(ZenTcpServer *server) {
     zen_close_socket(server->socket);
     server->open = false;
   }
-
-  free(server);
 }
 
 bool _zen_tcp_server_isOpen(ZenTcpServer *server) { return server != NULL && server->open; }
+
+static void _tcp_destroy(void *o) { _zen_tcp_close((ZenTcp *)o); }
+static void _tcp_server_destroy(void *o) { _zen_tcp_server_close((ZenTcpServer *)o); }
+
+__attribute__((constructor)) static void _zen_tcp_register(void) {
+  zen_register_destroy(ZEN_TYPE_TCP, _tcp_destroy);
+  zen_register_destroy(ZEN_TYPE_TCP_SERVER, _tcp_server_destroy);
+}

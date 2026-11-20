@@ -1,3 +1,4 @@
+#include "zenArc.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -95,7 +96,8 @@ static void json_check_alive(ZenJson *j) {
 }
 
 static ZenJson *json_new(ZenJsonType type) {
-  ZenJson *j = malloc(sizeof(ZenJson));
+  ZenJson *j = zen_alloc(sizeof(ZenJson), ZEN_TYPE_JSON);
+  
   if (!j)
     zen_error("MemoryError", "Failed to allocate memory for Json node");
 
@@ -538,13 +540,14 @@ char *_zen_json_getString(ZenJson *obj, const char *key) {
   json_check_alive(obj);
   ZenJson *v = json_lookup(obj, key);
   expect_type(v, ZEN_JSON_STRING, key, "string");
-  return v->as.s;
+  return zen_string_new(v->as.s);
 }
 
 ZenJson *_zen_json_getArray(ZenJson *obj, const char *key) {
   json_check_alive(obj);
   ZenJson *v = json_lookup(obj, key);
   expect_type(v, ZEN_JSON_ARRAY, key, "array");
+  zen_retain(v);
   return v;
 }
 
@@ -552,6 +555,7 @@ ZenJson *_zen_json_getObject(ZenJson *obj, const char *key) {
   json_check_alive(obj);
   ZenJson *v = json_lookup(obj, key);
   expect_type(v, ZEN_JSON_OBJECT, key, "object");
+  zen_retain(v);
   return v;
 }
 
@@ -652,7 +656,7 @@ char *_zen_json_arrayGetString(ZenJson *arr, int index) {
   ZenJson *v = array_at(arr, index);
   if (v->type != ZEN_JSON_STRING)
     zen_error("JsonError", "Expected string in Json array");
-  return v->as.s;
+  return zen_string_new(v->as.s);
 }
 
 ZenJson *_zen_json_arrayGetObject(ZenJson *arr, int index) {
@@ -660,6 +664,7 @@ ZenJson *_zen_json_arrayGetObject(ZenJson *arr, int index) {
   ZenJson *v = array_at(arr, index);
   if (v->type != ZEN_JSON_OBJECT)
     zen_error("JsonError", "Expected object in Json array");
+  zen_retain(v);
   return v;
 }
 
@@ -668,27 +673,25 @@ ZenJson *_zen_json_arrayGetArray(ZenJson *arr, int index) {
   ZenJson *v = array_at(arr, index);
   if (v->type != ZEN_JSON_ARRAY)
     zen_error("JsonError", "Expected array in Json array");
+  zen_retain(v);
   return v;
 }
 
-static void _zen_json_free(ZenJson *j) {
-  if (!j)
-    return;
-
+static void _zen_json_destroy(void *o) {
+  ZenJson *j = o;
   switch (j->type) {
   case ZEN_JSON_STRING:
     free(j->as.s);
     break;
   case ZEN_JSON_ARRAY:
-    for (size_t i = 0; i < j->as.arr.count; i++) {
-      _zen_json_free(j->as.arr.items[i]);
-    }
+    for (size_t i = 0; i < j->as.arr.count; i++)
+      zen_release(j->as.arr.items[i]);
     free(j->as.arr.items);
     break;
   case ZEN_JSON_OBJECT:
     for (size_t i = 0; i < j->as.obj.count; i++) {
       free(j->as.obj.keys[i]);
-      _zen_json_free(j->as.obj.values[i]);
+      zen_release(j->as.obj.values[i]);
     }
     free(j->as.obj.keys);
     free(j->as.obj.values);
@@ -696,8 +699,6 @@ static void _zen_json_free(ZenJson *j) {
   default:
     break;
   }
-
-  free(j);
 }
 
 ZenJson *_zen_json_getRootArray(ZenJson *json) {
@@ -705,7 +706,7 @@ ZenJson *_zen_json_getRootArray(ZenJson *json) {
   if (json->type != ZEN_JSON_ARRAY) {
     zen_error("JsonError", "Root value is not a Json array");
   }
-
+  zen_retain(json);
   return json;
 }
 
@@ -714,7 +715,7 @@ ZenJson *_zen_json_getRootObject(ZenJson *json) {
   if (json->type != ZEN_JSON_OBJECT) {
     zen_error("JsonError", "Root value is not a Json object");
   }
-
+  zen_retain(json);
   return json;
 }
 
@@ -762,6 +763,7 @@ static ZenMap *_zen_json_object_to_map(ZenJson *json) {
     case ZEN_JSON_OBJECT: {
       ZenMap *child = _zen_json_object_to_map(value);
       zen_map_set_map(map, key, child);
+      zen_release(child);
       break;
     }
 
@@ -781,3 +783,7 @@ static ZenMap *_zen_json_object_to_map(ZenJson *json) {
 }
 
 ZenMap *_zen_json_map(ZenJson *json) { return _zen_json_object_to_map(json); }
+
+__attribute__((constructor)) static void _zen_json_register(void) {
+  zen_register_destroy(ZEN_TYPE_JSON, _zen_json_destroy);
+}

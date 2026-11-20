@@ -7,6 +7,15 @@
 /* heap object types (selects the destroy function) */
 #define ZEN_TYPE_STRING 1
 #define ZEN_TYPE_LIST   2
+
+#define ZEN_TYPE_HTTP_SERVER   3
+#define ZEN_TYPE_HTTP_REQUEST  4
+#define ZEN_TYPE_HTTP_RESPONSE 5
+#define ZEN_TYPE_JSON          6
+#define ZEN_TYPE_MAP           7
+#define ZEN_TYPE_TCP           8
+#define ZEN_TYPE_TCP_SERVER    9
+
 /* 3..63 are for built-in structs (Map, Json, ...) */
 
 typedef void (*ZenDestroyFn)(void *object);

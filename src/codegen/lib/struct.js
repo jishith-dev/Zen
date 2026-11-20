@@ -277,8 +277,6 @@ export class Struct {
         needAllocate,
       );
 
-      /*this.IRB.applyFieldInitializers(ptr, structName, structInfo);*/
-
       if (isOpaque) {
         let valuePtr = expr.ptr;
 
@@ -286,6 +284,11 @@ export class Struct {
           const loaded = this.IRB.newTemp();
           this.IRB.emit(`${loaded} = load ptr, ptr ${expr.ptr}`);
           valuePtr = loaded;
+        }
+
+        if (structName !== "Ptr" && !expr.isTemp) {
+  this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+  this.IRB.emit(`call void @zen_retain(ptr ${valuePtr})`);
         }
 
         this.IRB.emit(`store ptr ${valuePtr}, ptr ${ptr}`);
@@ -299,6 +302,12 @@ export class Struct {
             `ptr ${ptr}, ptr ${expr.ptr}, i64 ${structInfo.byteSize}, i1 false)`,
         );
        if (!expr.isTemp) this.IRB.retainStructFields(ptr, structName);
+      }
+
+      if (!isOpaque && !structInfo.isBuiltin && !globalScope) {
+  this.IRB.ownStruct(ptr, structName);
+} else if (isOpaque && structName !== "Ptr" && !globalScope) {
+  this.IRB.ownString(ptr);
       }
     }
 

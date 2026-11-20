@@ -65,14 +65,16 @@ typedef struct {
 
 HttpServer *_httpServer_create(int port) {
 
-  HttpServer *server = (HttpServer *)malloc(sizeof(HttpServer));
+  HttpServer *server = zen_alloc(sizeof(HttpServer), ZEN_TYPE_HTTP_SERVER);
+  server->serverFd = -1;
+  
   if (!server)
     return NULL;
 
 #ifdef _WIN32
   WSADATA wsa;
   if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-    free(server);
+    zen_release(server);
     return NULL;
   }
 #endif
@@ -80,7 +82,7 @@ HttpServer *_httpServer_create(int port) {
   server->serverFd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (SOCK_INVALID(server->serverFd)) {
     perror("socket failed");
-    free(server);
+    zen_release(server);
     return NULL;
   }
 
@@ -136,13 +138,19 @@ void _httpServer_close(HttpServer *server) {
     return;
 
   server->running = 0;
+  if (SOCK_INVALID(server->serverFd))
+    return;
   CLOSESOCK(server->serverFd);
+  server->serverFd = -1;
 
 #ifdef _WIN32
   WSACleanup();
 #endif
+}
 
-  free(server);
+static void _httpServer_destroy(void *o) {
+  HttpServer *s = o;
+  if (!SOCK_INVALID(s->serverFd)) CLOSESOCK(s->serverFd);
 }
 
 /* Reads until CRLFCRLF is found (end of headers) or limits are hit.
@@ -336,9 +344,6 @@ static void sendResponse(HttpRequest *req, int statusOverrideOrNeg, const char *
   }
 
   CLOSESOCK(req->clientFd);
-
-  freeRequestFields(req);
-  free(req);
 }
 
 HttpRequest *_httpServer_next(HttpServer *server) {
@@ -346,9 +351,8 @@ HttpRequest *_httpServer_next(HttpServer *server) {
   if (!server)
     return NULL;
 
-  HttpRequest *req = (HttpRequest *)calloc(1, sizeof(HttpRequest));
-  if (!req)
-    return NULL;
+  HttpRequest *req = zen_alloc(sizeof(HttpRequest), ZEN_TYPE_HTTP_REQUEST);
+memset(req, 0, sizeof(HttpRequest));
 
   struct sockaddr_in client;
   socklen_t_compat len = sizeof(client);
@@ -356,7 +360,7 @@ HttpRequest *_httpServer_next(HttpServer *server) {
   req->clientFd = accept(server->serverFd, (struct sockaddr *)&client, &len);
 
   if (SOCK_INVALID(req->clientFd)) {
-    free(req);
+    zen_release(req);
     return NULL;
   }
 
@@ -369,8 +373,7 @@ HttpRequest *_httpServer_next(HttpServer *server) {
   char *raw = readUntilHeadersEnd(req->clientFd, &totalLen, &headerEnd);
 
   if (!raw) {
-    CLOSESOCK(req->clientFd);
-    free(req);
+    zen_release(req);
     return NULL;
   }
 
@@ -378,8 +381,7 @@ HttpRequest *_httpServer_next(HttpServer *server) {
 
   if (!req->requestHeaders) {
     free(raw);
-    CLOSESOCK(req->clientFd);
-    free(req);
+    zen_release(req);
     return NULL;
   }
 
@@ -420,9 +422,7 @@ HttpRequest *_httpServer_next(HttpServer *server) {
     char *bodyBuf = (char *)malloc(contentLength + 1);
     if (!bodyBuf) {
       free(raw);
-      CLOSESOCK(req->clientFd);
-      freeRequestFields(req);
-      free(req);
+      zen_release(req);
       return NULL;
     }
 
@@ -574,6 +574,15 @@ void _httpRequest_discard(HttpRequest *req) {
     return;
   req->responded = 1;
   CLOSESOCK(req->clientFd);
-  freeRequestFields(req);
-  free(req);
+}
+
+static void _httpRequest_destroy(void *o) {
+  HttpRequest *r = o;
+  if (!r->responded && !SOCK_INVALID(r->clientFd)) CLOSESOCK(r->clientFd);
+  freeRequestFields(r);
+}
+
+__attribute__((constructor)) static void _zen_http_register(void) {
+  zen_register_destroy(ZEN_TYPE_HTTP_SERVER, _httpServer_destroy);
+  zen_register_destroy(ZEN_TYPE_HTTP_REQUEST, _httpRequest_destroy);
 }

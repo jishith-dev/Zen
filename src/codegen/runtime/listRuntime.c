@@ -31,11 +31,12 @@ typedef struct {
 } ZenList;
 
 #define ZEN_LIST_STRING 4
+#define ZEN_LIST_MAP 6
 
 static void _zen_list_free_child(ZenList *child) { zen_release(child); }
 static void _zen_list_free_leaf(ZenList *list, int index) {
-  if (list->deepestType == ZEN_LIST_STRING)
-    zen_release(((char **)list->data)[index]);
+  if (list->deepestType == ZEN_LIST_STRING || list->deepestType == ZEN_LIST_MAP)
+    zen_release(((void **)list->data)[index]);
 }
 
 ZenList *_zen_list_new(size_t element_size) {
@@ -800,7 +801,7 @@ static char *_crypto_base64_encode(ZenList *list, bool urlSafe) {
   size_t len = (size_t)list->size;
   size_t outLen = 4 * ((len + 2) / 3);
 
-  char *out = malloc(outLen + 1);
+  char *out = zen_string_alloc(outLen);
 
   if (!out) {
     fprintf(stderr, "[Zen RuntimeError]\n"
@@ -982,6 +983,7 @@ void _zen_list_append_json(JsonBuf *jb, ZenList *list, int depth, int deepestTyp
         void *mapHandle = *(void **)_zen_list_get(list, i);
         char *mapJson = zen_map_json(mapHandle);
         jbuf_append(jb, mapJson);
+        zen_release(mapJson);
         break;
       }
       case ZEN_STRING:
@@ -1501,4 +1503,11 @@ ZenList *_zen_list_flat(ZenList *list, int64_t elemSize, int depth, int isString
   _zen_list_flat_into(out, list, depth, isString);
 
   return out;
+}
+
+char *jbuf_finish(JsonBuf *jb) {
+  char *r = zen_string_new_len(jb->buf, jb->len);
+  free(jb->buf);
+  jb->buf = NULL;
+  return r;
 }

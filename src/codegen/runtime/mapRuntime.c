@@ -1,4 +1,5 @@
 
+#include "zenArc.h"
 #include <stdint.h>
 #include <limits.h>
 
@@ -56,11 +57,9 @@ static void _zen_map_check_alive(ZenMap *map) {
 
 void _debug_print_indent(int n);
 void _debug_pretty_list_impl(ZenList *list, int depth, int deepestType);
-void _zen_list_free(ZenList *list);
-void _zen_map_free_internal(ZenMap *map);
 
 ZenMap *_zen_map_new() {
-  ZenMap *map = malloc(sizeof(ZenMap));
+  ZenMap *map = zen_alloc(sizeof(ZenMap), ZEN_TYPE_MAP);
   if (!map)
     zen_error("MemoryError", "Failed to allocate memory for Map");
 
@@ -117,18 +116,15 @@ void _zen_map_free_value(int type, void *value) {
   case ZEN_INT:
   case ZEN_BOOL:
   case ZEN_DOUBLE:
-  case ZEN_STRING:
   case ZEN_LONG:
   case ZEN_BYTE:
     free(value);
     break;
 
+  case ZEN_STRING:
   case ZEN_LIST:
-    _zen_list_free((ZenList *)value);
-    break;
-
   case ZEN_MAP:
-    _zen_map_free_internal((ZenMap *)value);
+    zen_release(value);
     break;
 
   default:
@@ -227,17 +223,13 @@ void _zen_map_remove(ZenMap *map, char *key) {
   zen_errorf("ReferenceError", "Key '%s' is not defined in Map", key);
 }
 
-void _zen_map_free_internal(ZenMap *map) {
-  if (!map)
-    return;
-
+static void _zen_map_destroy(void *o) {
+  ZenMap *map = o;
   for (int i = 0; i < map->count; i++) {
     free(map->entries[i].key);
     _zen_map_free_value(map->entries[i].type, map->entries[i].value);
   }
-
   free(map->entries);
-  free(map);
 }
 
 int zen_map_get_type(ZenMap *map, char *key) { return _zen_map_get_entry(map, key)->type; }
@@ -288,17 +280,14 @@ void zen_map_set_string(ZenMap *map, char *key, char *value) {
   if (!value)
     zen_error("TypeError", "Cannot set null String value in Map");
 
-  char *dupValue = strdup(value);
-  if (!dupValue)
-    zen_error("MemoryError", "Failed to allocate memory for String value");
-
-  _zen_map_set(map, key, dupValue, ZEN_STRING, 0, 0);
+  _zen_map_set(map, key, zen_string_new(value), ZEN_STRING, 0, 0);
 }
 
 void zen_map_set_list(ZenMap *map, char *key, ZenList *value, int depth, int deepestType) {
   if (!value)
     zen_error("TypeError", "Cannot set null List value in Map");
 
+  zen_retain(value);
   _zen_map_set(map, key, value, ZEN_LIST, depth, deepestType);
 }
 
@@ -341,6 +330,7 @@ void zen_map_set_map(ZenMap *map, char *key, ZenMap *value) {
   if (value == map)
     zen_error("TypeError", "Map cannot contain itself");
 
+  zen_retain(value);
   _zen_map_set(map, key, value, ZEN_MAP, 0, 0);
 }
 
@@ -376,6 +366,7 @@ double zen_map_get_double(ZenMap *map, char *key) {
 char *zen_map_get_string(ZenMap *map, char *key) {
   MapEntry *e = _zen_map_get_entry(map, key);
   _zen_map_expect_type(key, e, ZEN_STRING);
+  zen_retain(e->value);
   return (char *)e->value;
 }
 
@@ -399,6 +390,7 @@ ZenList *zen_map_get_list(ZenMap *map, char *key, int depth, int deepestType) {
     exit(1);
   }
 
+  zen_retain(e->value);
   return (ZenList *)e->value;
 }
 
@@ -407,6 +399,7 @@ ZenMap *zen_map_get_map(ZenMap *map, char *key) {
   _zen_map_expect_type(key, e, ZEN_MAP);
   ZenMap *child = (ZenMap *)e->value;
   _zen_map_check_alive(child);
+  zen_retain(child);
   return child;
 }
 
@@ -499,6 +492,7 @@ void jbuf_append(JsonBuf *jb, const char *s);
 void jbuf_append_char(JsonBuf *jb, char c);
 void jbuf_append_json_string(JsonBuf *jb, const char *s);
 void jbuf_init(JsonBuf *jb);
+char *jbuf_finish(JsonBuf *jb);
 void _zen_list_append_json(JsonBuf *jb, ZenList *list, int depth, int deepestType);
 
 static void _zen_map_value_to_json(JsonBuf *jb, int type, void *value, int depth, int deepestType) {
@@ -574,7 +568,7 @@ char *zen_map_json(ZenMap *map) {
   }
   jbuf_append_char(&jb, '}');
 
-  return jb.buf;
+  return jbuf_finish(&jb);
 }
 
 ZenList *_zen_list_new(size_t element_size);
@@ -585,32 +579,32 @@ int _zen_list_get_deepest_type(ZenList *list);
 
 static char *_zen_map_value_to_string(int type, void *value, int depth, int deepestType) {
   if (!value)
-    return strdup("null");
+    return zen_string_new("null");
 
   char numBuf[64];
 
   switch (type) {
   case ZEN_INT:
     snprintf(numBuf, sizeof(numBuf), "%d", *(int *)value);
-    return strdup(numBuf);
+    return zen_string_new(numBuf);
 
   case ZEN_LONG:
     snprintf(numBuf, sizeof(numBuf), "%ld", *(long *)value);
-    return strdup(numBuf);
+    return zen_string_new(numBuf);
 
   case ZEN_BYTE:
     snprintf(numBuf, sizeof(numBuf), "%d", (int)*(signed char *)value);
-    return strdup(numBuf);
+    return zen_string_new(numBuf);
 
   case ZEN_BOOL:
-    return strdup(*(bool *)value ? "true" : "false");
+    return zen_string_new(*(bool *)value ? "true" : "false");
 
   case ZEN_DOUBLE:
     snprintf(numBuf, sizeof(numBuf), "%.17g", *(double *)value);
-    return strdup(numBuf);
+    return zen_string_new(numBuf);
 
   case ZEN_STRING:
-    return strdup((char *)value);
+    return zen_string_new((char *)value);
 
   case ZEN_MAP:
     return zen_map_json((ZenMap *)value);
@@ -627,11 +621,11 @@ static char *_zen_map_value_to_string(int type, void *value, int depth, int deep
 
     _zen_list_append_json(&jb, list, _zen_list_get_depth(list), _zen_list_get_deepest_type(list));
 
-    return jb.buf;
+    return jbuf_finish(&jb);
   }
 
   default:
-    return strdup("null");
+    return zen_string_new("null");
   }
 }
 
@@ -642,9 +636,7 @@ ZenList *zen_map_keys(ZenMap *map) {
   _zen_list_set_meta(list, 1, ZEN_STRING);
 
   for (int i = 0; i < map->count; i++) {
-    char *key = strdup(map->entries[i].key);
-    if (!key)
-      zen_error("MemoryError", "Failed to allocate memory for Map key");
+    char *key = zen_string_new(map->entries[i].key);
 
     _zen_list_push(list, &key);
   }
@@ -664,9 +656,7 @@ ZenList *zen_map_entries(ZenMap *map) {
     ZenList *pair = _zen_list_new(sizeof(char *));
     _zen_list_set_meta(pair, 1, ZEN_STRING);
 
-    char *key = strdup(e->key);
-    if (!key)
-      zen_error("MemoryError", "Failed to allocate memory for Map key");
+    char *key = zen_string_new(e->key);
 
     char *value = _zen_map_value_to_string(e->type, e->value, e->depth, e->deepestType);
 
@@ -709,9 +699,7 @@ char *_zen_map_type(ZenMap *map, char *key) {
   int depth = isList ? e->depth : 0;
   const char *leaf = _zen_leaf_name(isList ? e->deepestType : e->type);
 
-  char *out = malloc(strlen(leaf) + (size_t)depth * 6 + 1);
-  if (!out)
-    zen_error("MemoryError", "Failed to allocate memory for Map type");
+  char *out = zen_string_alloc(strlen(leaf) + (size_t)depth * 6);
 
   out[0] = '\0';
   for (int i = 0; i < depth; i++)
@@ -721,4 +709,8 @@ char *_zen_map_type(ZenMap *map, char *key) {
     strcat(out, ">");
 
   return out;
+}
+
+__attribute__((constructor)) static void _zen_map_register(void) {
+  zen_register_destroy(ZEN_TYPE_MAP, _zen_map_destroy);
 }
