@@ -1,3 +1,4 @@
+/* zen-arc-handles */
 import { PRIMITIVE_TYPES } from "../../config/config.js";
 
 export class Struct {
@@ -246,15 +247,14 @@ export class Struct {
           globalScope,
         );
         ptr = result.ptr;
-      } else {
+        if (!globalScope) this.IRB.ownString(ptr);} else {
         ptr = this.IRB.allocStructStorage(structInfo, structName, globalScope);
         this.IRB.applyFieldInitializers(ptr, structName, structInfo);
         this.IRB.emitStructLiteral(structName, value, globalScope, ptr);
-      }
-    } else if (value === null) {
+      }} else if (value === null) {
       ptr = this.IRB.allocStructStorage(structInfo, structName, globalScope);
       this.IRB.applyFieldInitializers(ptr, structName, structInfo);
-    } else {
+      if (isOpaque && structName !== "Ptr" && !globalScope) this.IRB.ownString(ptr);} else {
       this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`);
       const expr = this.expr.handleExpression(value);
 
@@ -552,9 +552,11 @@ if (freeFn) {
   this.IRB.emit(`${endLabel}:`);
 }
 
+      if (this.IRB.isArcHandle(structInfo.layout[fieldIndex].type) && !value.isTemp) {
+        this.IRB.retainPtr(ptrValue);
+      }
       this.IRB.emit(`store ptr ${ptrValue}, ptr ${finalPtr}`);
-    } else {
-      this.IRB.emit(`store ${llvmType} ${value.ptr}, ptr ${finalPtr}`);
+    } else {this.IRB.emit(`store ${llvmType} ${value.ptr}, ptr ${finalPtr}`);
     }
   }
 }

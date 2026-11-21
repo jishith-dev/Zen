@@ -31,12 +31,11 @@ typedef struct {
 } ZenList;
 
 #define ZEN_LIST_STRING 4
-#define ZEN_LIST_MAP 6
 
 static void _zen_list_free_child(ZenList *child) { zen_release(child); }
 static void _zen_list_free_leaf(ZenList *list, int index) {
-  if (list->deepestType == ZEN_LIST_STRING || list->deepestType == ZEN_LIST_MAP)
-    zen_release(((void **)list->data)[index]);
+  if (list->deepestType == ZEN_LIST_STRING)
+    zen_release(((char **)list->data)[index]);
 }
 
 ZenList *_zen_list_new(size_t element_size) {

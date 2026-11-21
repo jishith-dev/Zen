@@ -1,3 +1,4 @@
+/* zen-arc-handles */
 export class HandleFunction {
   constructor(IRB, expr, block, infer, g, moduleName, abi, S, sourceName) {
     this.IRB = IRB;
@@ -284,6 +285,7 @@ export class HandleFunction {
         value = t;
       }
 
+      this.IRB.emitReturnReleases(null);
       this.IRB.emit(`ret ptr ${value}`);
       return;
     }
@@ -360,11 +362,12 @@ return;
         value = tmp;
       }
 
+      this.IRB.emitHandleReturnReleases(expr, value);
       this.IRB.emit(`ret ptr ${value}`);
       return;
     }
-    this.IRB.emitReturnReleases(expr);
-    this.IRB.emit(`ret ${expr.llvmType} ${expr.ptr}`);
+
+    this.IRB.emitReturnReleases(expr);this.IRB.emit(`ret ${expr.llvmType} ${expr.ptr}`);
   }
 
   handleFunction(node, isInline = false) {
@@ -615,8 +618,11 @@ return;
           // reference semantics — param value is already a ptr, just store it
           local.push(`${localPtr} = alloca ptr`);
           local.push(`store ptr ${p.ptr}, ptr ${localPtr}`);
-
-          this.IRB.setVar(
+          if (this.IRB.isArcHandle(p.type)) {
+            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+            local.push(`call void @zen_retain(ptr ${p.ptr})`);
+            this.IRB.ownString(localPtr);
+          }this.IRB.setVar(
             p.name,
             this.IRB.createData({
               ptr: localPtr,

@@ -126,7 +126,10 @@ export class Call {
     }
 
     if (node.isInbuilt && !STD_FUNCTIONS.includes(name)) {
-      return this.handleBuiltInCall(node, globalScope);
+      /* zen-arc-builtin-calls */
+const bres = this.handleBuiltInCall(node, globalScope);
+      if (bres && !bres.isList && this.IRB.isArcHandle(bres.type)) bres.isTemp = true;
+      return bres;
     }
 
     const fn = this.IRB.resolveFunction(name, node);

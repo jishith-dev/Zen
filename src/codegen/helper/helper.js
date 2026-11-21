@@ -1,3 +1,4 @@
+/* zen-arc-handles */
 import {
   LLVM_TYPES_MAP,
   ZEN_TYPES_MAP,
@@ -926,8 +927,36 @@ export class IRBuilder {
     if (top) top.push({ slot, struct: structName });
   }
 
-  freeTempStringArgs(argExprs, local) {
-    for (const a of argExprs) {
+  isArcHandle(type) {
+    if (!type || type === "Ptr" || !this.hasStruct(type)) return false;
+    const s = this.getStruct(type);
+    return !!(s && s.isBuiltin && s.isOpaque);
+  }
+
+  retainPtr(v) {
+    this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+    this.emit(`call void @zen_retain(ptr ${v})`);
+  }
+
+  releasePtr(v) {
+    this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+    this.emit(`call void @zen_release(ptr ${v})`);
+  }
+
+  emitHandleReturnReleases(expr, value) {
+    const depth = this.fnDepthStack[this.fnDepthStack.length - 1] ?? 0;
+    let skipSlot = null;
+    if (expr && this.isArcHandle(expr.type) && !expr.isTemp) {
+      if (expr.isVarRef && !expr.fromParam && this.isOwnedString(expr.addr)) {
+        skipSlot = expr.addr; // returning an owned local: its reference moves out
+      } else {
+        this.retainPtr(value); // param/global/field/element: caller gets its own
+      }
+    }
+    this.releaseOwned(depth, skipSlot);
+  }
+
+  freeTempStringArgs(argExprs, local) {for (const a of argExprs) {
       if (
         a?.type === "string" &&
         !a.isList &&
@@ -3133,17 +3162,20 @@ entry:
           const struct = this.getStruct(arg.type);
 
           if (struct?.isBuiltin && struct?.isOpaque) {
-            let p = arg.ptr;
-
-            if (!arg.needsLoad) {
+            this.emitExpr(arg);
+            let p = arg.ptr;if (!arg.needsLoad) {
               const tmp = this.newTemp();
               this.emitAlloca(tmp, "ptr");
               this.emit(`store ptr ${arg.ptr}, ptr ${tmp}`);
               p = tmp;
             }
 
-            this.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`);
-          } else {
+            if (this.isArcHandle(arg.type) && !arg.isTemp) {
+              const hv = this.newTemp();
+              this.emit(`${hv} = load ptr, ptr ${p}`);
+              this.retainPtr(hv);
+            }
+            this.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`);} else {
             this.emit(
               `call void @_zen_list_push(ptr ${listPtr}, ptr ${arg.ptr})`,
             );
@@ -4285,7 +4317,16 @@ return {
       this.emitExpr(expr);
 
       if (!isListField && field.type !== "Ptr" && this.hasStruct(field.type)) {
-        this.declareOneTime(
+        if (this.isArcHandle(field.type)) {
+          let hv = expr.ptr;
+          if (expr.needsLoad) {
+            hv = this.newTemp();
+            this.emit(`${hv} = load ptr, ptr ${expr.ptr}`);
+          }
+          if (!expr.isTemp) this.retainPtr(hv);
+          this.emit(`store ptr ${hv}, ptr ${fieldPtr}`);
+          continue;
+        }this.declareOneTime(
           "llvm.memcpy.p0.p0.i64",
           "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
         );
@@ -4729,9 +4770,15 @@ return {
       const temp = this.newTemp();
 
       local.push(`${temp} = call ptr @${fnName}(${callArgs.join(", ")})`);
-      local.push(`store ptr ${temp}, ptr ${obj.ptr}`);
-
-      freeTempArgs()
+      if (obj && obj.type === structName && this.isArcHandle(structName)) {
+        const oldH = this.newTemp();
+        local.push(`${oldH} = load ptr, ptr ${obj.ptr}`);
+        local.push(`store ptr ${temp}, ptr ${obj.ptr}`);
+        this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        local.push(`call void @zen_release(ptr ${oldH})`);
+      } else {
+        local.push(`store ptr ${temp}, ptr ${obj.ptr}`);
+      }freeTempArgs()
 
       return {
         ptr: null,
@@ -4811,7 +4858,8 @@ return {
       local,
       global,
       isVarRef: false,
-      isStruct
+      isStruct,
+      isTemp: isStruct && this.isArcHandle(method.returnType)
     };
   }
 

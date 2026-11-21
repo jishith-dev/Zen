@@ -1,3 +1,4 @@
+/* zen-arc-handles */
 import {
   LOGICAL_OPS,
   COMPARISON_OPS,
@@ -369,8 +370,12 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 this.IRB.emit(`store ptr ${expr.ptr}, ptr ${tmp}`);
                 p = tmp;
               }
-              this.IRB.emit(
-                `call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`,
+              if (this.IRB.isArcHandle(expr.type) && !expr.isTemp) {
+                const hv = this.IRB.newTemp();
+                this.IRB.emit(`${hv} = load ptr, ptr ${p}`);
+                this.IRB.retainPtr(hv);
+              }
+              this.IRB.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`,
               );
               return;
             }
@@ -1037,9 +1042,9 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 llvmType: "ptr",
                 isStruct: true,
                 isVarRef: false,
+                isTemp: true,
                 local,
-                global: [],
-              };
+                global: [],};
             }
 
             // sret

@@ -1,0 +1,84 @@
+Zen v4 – Compiler Development Roadmap
+
+Current stable version: v3.1.1
+
+1. ARC Migration & Memory Management
+
+- [x] Migrate List fields to ARC in structs.
+- [x] Migrate List methods to ARC in structs.
+- [ ] Migrate built-in structs to ARC.
+- [ ] Test individual String freeing and ownership.
+- [ ] Test individual List freeing and ownership.
+- [ ] Test individual built-in struct freeing.
+- [ ] Verify generated LLVM IR and runtime behavior.
+- [ ] Manually validate the entire compiler.
+- [ ] Make ARC the default memory-management model.
+- [ ] Add optional manual memory management mode:
+  - "zen run file.zen --memory manual"
+  - Manual mode permits undefined behavior (UB).
+  - Default: ARC.
+
+2. Language Improvements
+
+- [ ] Improve "if/else" chaining syntax.
+- [ ] Remove unnecessary parameter names from "extern fn" declarations.
+- [ ] Make "void" return type implicit when omitted.
+- [ ] Improve rest parameters:
+  - [ ] Support List arguments.
+  - [ ] Support user-defined structs.
+  - [ ] Support built-in structs.
+- [ ] Add additional useful built-in features where necessary.
+
+3. CLI Improvements
+
+- [ ] Standardize CLI flags and aliases:
+  - "--help" / "-h"
+  - "--version" / "-v"
+  - "--verbose" / "-V"
+- [ ] Review and standardize existing CLI options.
+- [ ] Improve CLI help and usage information.
+
+4. Compiler & Runtime Improvements
+
+- [ ] Improve runtime error reporting.
+- [ ] Improve compiler diagnostics.
+- [ ] Review and optimize runtime code.
+- [ ] Review and optimize compiler code.
+- [ ] Experiment with a clean compiler rewrite after stable checkpoints.
+
+5. Ecosystem Migration
+
+- [ ] Update existing Zen programs for v4.
+- [ ] Update existing Zen packages and dependencies.
+- [ ] Verify package compatibility with ARC.
+- [ ] Update examples and other maintained Zen projects.
+
+6. Testing & Validation
+
+- [ ] Extensive ARC ownership and reference-counting tests.
+- [ ] Verify retain/release operations in generated LLVM IR.
+- [ ] Test allocation, aliasing, reassignment and destruction.
+- [ ] Test function arguments, returns and struct fields.
+- [ ] Test ARC and manual memory-management modes separately.
+- [ ] Run extensive regression tests.
+- [ ] Validate memory management and compiler stability.
+
+7. Documentation & Website
+
+- [ ] Update Zen v4 documentation.
+- [ ] Add a dedicated Memory Management & Ownership section.
+- [ ] Document ARC behavior and ownership rules.
+- [ ] Document manual memory-management mode.
+- [ ] Document current memory-management limitations.
+- [ ] Document new CLI options.
+- [ ] Update the Zen website.
+
+8. Release
+
+- [ ] Final compiler and runtime validation.
+- [ ] Prepare Zen v4 release.
+- [ ] Publish Zen v4.
+
+---
+
+Goal: Deliver Zen v4 with ARC as the default memory-management model, optional manual memory management, improved language ergonomics, standardized CLI, better diagnostics, updated ecosystem, and a stable, optimized compiler/runtime.

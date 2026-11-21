@@ -2697,7 +2697,7 @@ const OS_MAP = {
 };
 
 const HTTPSERVER_MAP = {
-  _httpServer_create: ["_httpServer_create", "struct", 1, ["int"]],
+  _httpServer_create: ["_httpServer_create", "HttpServer", 1, ["int"]],
 };
 
 const THREAD_MAP = {
