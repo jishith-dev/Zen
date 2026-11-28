@@ -2619,8 +2619,8 @@ const STD_FUNCTIONS_SCHEMA = {
   startsWith: { ret: "i1", params: ["ptr", "ptr"] },
   endsWith: { ret: "i1", params: ["ptr", "ptr"] },
   trim: { ret: "ptr", params: ["ptr"] },
+  split: { ret: "ptr", zenRet: "List<string>", params: ["ptr", "ptr"] },
   splitAt: { ret: "ptr", params: ["ptr", "ptr", "i32"] },
-  split: { ret: "ptr", params: ["ptr", "ptr"] },
   repeat: { ret: "ptr", params: ["ptr", "i32"] },
   count: { ret: "i32", params: ["ptr", "ptr"] },
 

@@ -215,9 +215,16 @@ export class InferType {
               );
             }
 
-            fn = {
-              returnType: ZEN_TYPES_MAP[schema.ret],
-            };
+            const listInner = schema.zenRet?.match(/^List<(.+)>$/)?.[1];
+            fn = listInner
+              ? {
+                  returnType: "List",
+                  generic: { type: "List", generic: { type: listInner } },
+                  retGeneric: listInner,
+                }
+              : {
+                  returnType: ZEN_TYPES_MAP[schema.ret],
+                };
           } else if (BUILTIN_MAP[node.name]) {
             fn = BUILTIN_MAP[node.name];
           } else {
@@ -801,6 +808,11 @@ export class InferType {
       case "variable":
         return this.IRB.typeOf(this.IRB.getVar(node.name, node));
 
+      case "TERNARY": {
+        const t = this.inferFull(node.trueExpr);
+        return t != null ? t : this.infer(node);
+      }
+
       case "ARRAY": {
         if (!node.elements?.length) return "List<?>";
         let elem = null;
@@ -863,6 +875,12 @@ export class InferType {
         ) {
           const fn = this.IRB.resolveFunction(node.name);
           if (fn?.generic) return this.IRB.typeOf(fn.generic);
+        }
+        if (node.name && STD_FUNCTIONS.includes(node.name)) {
+          const z = STD_FUNCTIONS_SCHEMA[node.name]?.zenRet;
+          const m = z && /^List<(.+)>$/.exec(z);
+          if (m)
+            return this.IRB.typeOf({ type: "List", generic: { type: m[1] } });
         }
         return this.infer(node);
       }

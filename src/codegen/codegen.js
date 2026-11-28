@@ -489,9 +489,8 @@ define void @_assignSeed () {
 
       case "CALL": {
         const res = this.call.handleCall(node, true);
-        if (
-          res?.isDirectCall &&
-          !node.callee &&
+       if (
+          ((res?.isDirectCall && !node.callee) || res?.isTemp) &&
           (res.isList || res.type === "string")
         ) {
           this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");

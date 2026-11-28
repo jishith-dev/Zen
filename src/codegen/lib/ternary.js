@@ -32,6 +32,18 @@ export class Ternary {
       ptr = d;
     }
 
+    if (v.isList) {
+      if (!(v.fromParam || v.isListLiteral || v.needsLoad === false)) {
+        const l = this.IRB.newTemp();
+        this.IRB.emit(`${l} = load ptr, ptr ${ptr}`);
+        ptr = l;
+      }
+      if (v.isVarRef || v.fromParam || v.isListAccess) {
+        this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+        this.IRB.emit(`call void @zen_retain(ptr ${ptr})`);
+      }
+    }
+
     this.IRB.emit(`br label %${endLabel}`);
     this.IRB.emit(`${endLabel}:`);
     this.IRB.emit(`br label %${mergeLabel}`);
@@ -82,7 +94,13 @@ export class Ternary {
     isStruct,
     isList: t.isList || f.isList,
     isTemp: t.type === "string" && !t.isList,
-   
+    ...(t.isList || f.isList
+      ? {
+          needsLoad: false,
+          isDirectCall: true,
+          generic: t.generic ?? f.generic,
+        }
+      : {}),
     endLabel: mergeLabel
   };
   }

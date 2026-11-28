@@ -1,4 +1,3 @@
-/* zen-arc-handles */
 export class Variable {
   constructor(IRB, expr, call, infer, struct) {
     this.IRB = IRB;
@@ -180,7 +179,7 @@ export class Variable {
       );
     }
 
-    if (expr.isVarRef) {
+    if (expr.isVarRef || expr.isListAccess) {
       this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
       this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
     }
@@ -264,6 +263,16 @@ export class Variable {
           this.IRB.releaseStructFields(valExpr.ptr, valExpr.type);
         }
       }
+
+            if (
+        !valExpr?.isUserMethod &&
+        valExpr?.isTemp &&
+        valExpr.type === "string"
+      ) {
+        this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.IRB.emit(`call void @zen_release(ptr ${valExpr.ptr})`);
+            }
+      
       return;
     }
 
@@ -345,15 +354,8 @@ export class Variable {
         const struct = this.IRB.getStruct(valExpr.type);
 
         if (struct.isBuiltin && struct.isOpaque) {
-          {
-            let hv = valExpr.ptr;
-            if (valExpr.needsLoad) {
-              hv = this.IRB.newTemp();
-              this.IRB.emit(`${hv} = load ptr, ptr ${valExpr.ptr}`);
-            }
-            if (this.IRB.isArcHandle(valExpr.type) && !valExpr.isTemp) this.IRB.retainPtr(hv);
-            this.IRB.emit(`store ptr ${hv}, ptr ${expr.raw}`);
-          }} else {
+          this.IRB.emit(`store ptr ${valExpr.ptr}, ptr ${expr.raw}`);
+        } else {
           this.IRB.declareOneTime(
             "llvm.memcpy.p0.p0.i64",
             "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
@@ -424,7 +426,8 @@ export class Variable {
 
       let srcPtr;
       let srcIsTemp = false;
-      let srcNeedsLoad = true;if (!expression?.value) {
+
+      if (!expression?.value) {
         this.IRB.emitError(
           "SyntaxError",
           `struct '${orgData.type}' property '${expression.field}' should have Right hand Assignment`,
@@ -451,7 +454,7 @@ export class Variable {
 
         srcPtr = rhs.ptr;
         srcIsTemp = !!rhs.isTemp;
-        srcNeedsLoad = !!rhs.needsLoad;}
+      }
 
       const struct = this.IRB.getStruct(orgData.type);
 
@@ -459,20 +462,15 @@ export class Variable {
       // Json, JsonArray, JsonObject, etc.
       if (struct?.isBuiltin && struct.isOpaque) {
         let t = this.IRB.newTemp();
-        if (srcNeedsLoad) {this.IRB.emit(`${t} = load ptr, ptr ${srcPtr}`);
+        if (orgData.needsLoad) {
+          this.IRB.emit(`${t} = load ptr, ptr ${srcPtr}`);
         } else {
           t = srcPtr;
         }
 
-        if (this.IRB.isArcHandle(orgData.type)) {
-          if (!srcIsTemp) this.IRB.retainPtr(t);
-          const oldH = this.IRB.newTemp();
-          this.IRB.emit(`${oldH} = load ptr, ptr ${orgData.ptr}`);
-          this.IRB.emit(`store ptr ${t}, ptr ${orgData.ptr}`);
-          this.IRB.releasePtr(oldH);
-        } else {
-          this.IRB.emit(`store ptr ${t}, ptr ${orgData.ptr}`);
-        }return;
+        this.IRB.emit(`store ptr ${t}, ptr ${orgData.ptr}`);
+
+        return;
       }
 
       this.IRB.declareOneTime(
@@ -598,7 +596,7 @@ export class Variable {
     }
 
         if (orgType === "string" && !orgData.isList) {
-      if (expr.isVarRef) {
+      if (expr.isVarRef || expr.isListAccess) {
         this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
         this.IRB.emit(`call void @zen_retain(ptr ${v})`);
       }
@@ -735,22 +733,9 @@ export class Variable {
 } else if (this.IRB.hasStruct(valExpr.type)) {
         const structInfo = this.IRB.getStruct(valExpr.type);
         if (structInfo.isBuiltin && structInfo.isOpaque) {
-          let hv = valExpr.ptr;
-          if (valExpr.needsLoad) {
-            hv = this.IRB.newTemp();
-            this.IRB.emit(`${hv} = load ptr, ptr ${valExpr.ptr}`);
-          }
-          const arcV = this.IRB.isArcHandle(valExpr.type);
-          if (arcV && !valExpr.isTemp) this.IRB.retainPtr(hv);
-          let oldV = null;
-          if (arcV && !isVarDecl) {
-            oldV = this.IRB.newTemp();
-            this.IRB.emit(`${oldV} = load ptr, ptr ${ptr}`);
-          }
-          this.IRB.emit(`store ptr ${hv}, ptr ${ptr}`);
-          if (oldV) this.IRB.releasePtr(oldV);
-          else if (arcV && isVarDecl && !globalScope) this.IRB.ownString(ptr);
-        } else {const size = structInfo.byteSize;
+          this.IRB.emit(`store ptr ${valExpr.ptr}, ptr ${ptr}`);
+        } else {
+          const size = structInfo.byteSize;
           this.IRB.declareOneTime(
             "llvm.memcpy",
             "declare void @llvm.memcpy(ptr, ptr, i64, i1)",
@@ -916,17 +901,11 @@ export class Variable {
             }
 
             this.IRB.emit(`store ptr ${val.ptr}, ptr ${tmp}`);
-            if (this.IRB.isArcHandle(val.type) && !globalScope) this.IRB.ownString(tmp);ptr = tmp;
+            ptr = tmp;
           } else {
             // Assignment reuse existing storage
-            if (this.IRB.isArcHandle(val.type)) {
-              const oldH = this.IRB.newTemp();
-              this.IRB.emit(`${oldH} = load ptr, ptr ${ptr}`);
-              this.IRB.emit(`store ptr ${val.ptr}, ptr ${ptr}`);
-              this.IRB.releasePtr(oldH);
-            } else {
-              this.IRB.emit(`store ptr ${val.ptr}, ptr ${ptr}`);
-            }}
+            this.IRB.emit(`store ptr ${val.ptr}, ptr ${ptr}`);
+          }
         } else {
           const size = this.IRB.getStruct(val.type).byteSize;
 
@@ -945,6 +924,7 @@ export class Variable {
       }
         } else if (dataType === "string") {
       // a function call returns a +1 string: move it in, release the old one on reassign
+        
       let old = null;
       if (!isVarDecl) {
         old = this.IRB.newTemp();
@@ -1071,13 +1051,14 @@ export class Variable {
     } else {
       this.IRB.emit(`store ${expr.llvmType} ${expr.ptr}, ptr ${ptr}`);
 
-            if (
-        dataType === "string" &&
-        !expr.isList &&
-        (expr.internalType === "char" || expr.isTemp) &&
-        !globalScope
-      ) {
-        this.IRB.ownString(ptr); // s[i] is a fresh +1 string
+      if (dataType === "string" && !expr.isList && !globalScope) {
+  if (expr.isListAccess || expr.isVarRef) {
+    this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+    this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
+    this.IRB.ownString(ptr);
+  } else if (expr.internalType === "char" || expr.isTemp) {
+    this.IRB.ownString(ptr);
+  }
       }
     }
 

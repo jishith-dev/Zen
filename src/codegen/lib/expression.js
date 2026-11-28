@@ -856,7 +856,8 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
             }
 
             const hasRest = fn.params.some((p) => p.isRest);
-
+            let restListPtr = null;
+            let restIsString = false;
             let restIndex = -1;
 
             if (hasRest) {
@@ -896,9 +897,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               }
 
               // Validate rest argument types
-              const firstArg = this.handleExpression(first);
-              this.IRB.emitExpr(firstArg);
-
+                            const firstArg = callArgs[restIndex];
               const inferredType = firstArg?.type;
 
               if (
@@ -914,10 +913,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               }
 
               for (let i = 0; i < restArgs.length; i++) {
-                const arg =
-                  i === 0 ? firstArg : this.handleExpression(restArgs[i]);
-
-                this.IRB.emitExpr(arg);
+                                const arg = callArgs[restIndex + i];
 
                 if (expectedType && arg.type !== expectedType) {
                   this.IRB.emitError(
@@ -937,11 +933,15 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               local.push(
                 `${listPtr} = call ptr @_zen_list_new(i64 ${elementSize})`,
               );
+                  this.IRB.declareOneTime("zen_list_set_meta", "declare void @_zen_list_set_meta(ptr, i32, i32)");
+              if (inferredType === "string") {
+                local.push(`call void @_zen_list_set_meta(ptr ${listPtr}, i32 1, i32 ${this.IRB.getListTypeCode("string")})`);
+              }
+              restListPtr = listPtr;
+              restIsString = inferredType === "string";
 
               for (const restNode of restArgs) {
-                const arg = this.handleExpression(restNode);
-
-                this.IRB.emitExpr(arg);
+                    const arg = callArgs[restIndex + restArgs.indexOf(restNode)];
 
                 if (arg.isList) {
                   args.push(`ptr ${arg.ptr}`);
@@ -967,6 +967,18 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 local.push(
                   `call void @_zen_list_push(ptr ${listPtr}, ptr ${tmp})`,
                 );
+
+                if (inferredType === "string") {
+                  if (arg.isTemp || arg.kind === "literal") {
+                    arg.isTemp = false;
+                    arg.kind = "moved";
+                  } else {
+                    this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+                    local.push(`call void @zen_retain(ptr ${value})`);
+                  }
+                }
+
+                
               }
 
               args.splice(1 + restIndex, restArgs.length);
@@ -998,6 +1010,10 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
              } else {
                 local.push(`call void @${possibleMethod}(${args.join(", ")})`);
                 this.IRB.freeTempStringArgs(callArgs, local);
+                            if (restIsString) {
+              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+              local.push(`call void @zen_release(ptr ${restListPtr})`);
+                            }
                 if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
               }
 
@@ -1033,7 +1049,10 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 `${tmp} = call ptr @${possibleMethod}(${args.join(", ")})`,
               );
               this.IRB.freeTempStringArgs(callArgs, local);
-
+            if (restIsString) {
+              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+              local.push(`call void @zen_release(ptr ${restListPtr})`);
+            }
              this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
 
               return {
@@ -1059,6 +1078,10 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 `call void @${possibleMethod}(${sretArgs.join(", ")})`,
               );
               this.IRB.freeTempStringArgs(callArgs, local);
+                          if (restIsString) {
+              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+              local.push(`call void @zen_release(ptr ${restListPtr})`);
+                          }
               if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
 
               this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
@@ -1083,6 +1106,10 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               `${tmp} = call ${retType} @${possibleMethod}(${args.join(", ")})`,
             );
             this.IRB.freeTempStringArgs(callArgs, local);
+              if (restIsString) {
+              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+              local.push(`call void @zen_release(ptr ${restListPtr})`);
+              }
             if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
 
             this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
@@ -1103,6 +1130,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               needsLoad: false,
               isDirectCall: true,
               isUserMethod: true,
+              isTemp: !isList && fn.returnType.type === "string",
             };
           }
 

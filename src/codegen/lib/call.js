@@ -126,10 +126,7 @@ export class Call {
     }
 
     if (node.isInbuilt && !STD_FUNCTIONS.includes(name)) {
-      /* zen-arc-builtin-calls */
-const bres = this.handleBuiltInCall(node, globalScope);
-      if (bres && !bres.isList && this.IRB.isArcHandle(bres.type)) bres.isTemp = true;
-      return bres;
+      return this.handleBuiltInCall(node, globalScope);
     }
 
     const fn = this.IRB.resolveFunction(name, node);
@@ -475,12 +472,33 @@ const bres = this.handleBuiltInCall(node, globalScope);
 
       const count = restArgs.length;
 
+      if (inferredType === "string") {
+        this.IRB.declareOneTime(
+          "zen_list_set_meta",
+          "declare void @_zen_list_set_meta(ptr, i32, i32)",
+        );
+        local.push(
+          `call void @_zen_list_set_meta(ptr ${listPtr}, i32 1, i32 ${this.IRB.getListTypeCode("string")})`,
+        );
+      }
+
       for (let i = 0; i < count; i++) {
         const a = restArgs[i];
         if (a.isList) {
           argStr.push(`ptr ${a.ptr}`);
           continue;
         }
+
+       if (inferredType === "string") {
+          if (a.isTemp || a.kind === "literal") {
+            a.isTemp = false;
+            a.kind = "moved";
+          } else {
+            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+            local.push(`call void @zen_retain(ptr ${a.ptr})`);
+          }
+        }
+        
         const tmp = this.IRB.newTemp();
 
         this.IRB.emitAlloca(tmp, llvmType);
@@ -535,6 +553,11 @@ const bres = this.handleBuiltInCall(node, globalScope);
             `call void ${target}(ptr sret(%${fn.returnType}) ${tmp}, ${argStr.join(", ")})`,
           );
 
+                    if (inferredType === "string") {
+            this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+            local.push(`call void @zen_release(ptr ${listPtr})`);
+                    }
+
           callTmp = tmp;
 
           for (const a of args) {
@@ -572,6 +595,11 @@ const bres = this.handleBuiltInCall(node, globalScope);
             local.push(`call void ${target}(${argStr.join(", ")})`);
           }
 
+            if (inferredType === "string") {
+          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          local.push(`call void @zen_release(ptr ${listPtr})`);
+            }
+
           for (const a of args) {
             if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
               this.IRB.declareOneTime(
@@ -591,6 +619,11 @@ const bres = this.handleBuiltInCall(node, globalScope);
         local.push(
           `${callTmp} = call ${llvmRetType} ${target}(${argStr.join(", ")})`,
         );
+
+                if (inferredType === "string") {
+          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          local.push(`call void @zen_release(ptr ${listPtr})`);
+                }
 
         for (const a of args) {
           if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
@@ -631,6 +664,7 @@ const bres = this.handleBuiltInCall(node, globalScope);
         isList,
         isStruct,
         isDirectCall: true,
+        isTemp: !isList && fn.returnType === "string"
       };
     }
 

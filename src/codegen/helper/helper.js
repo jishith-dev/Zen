@@ -1050,7 +1050,7 @@ releaseTempStructArgs(args, local) {
   emitReturnReleases(expr) {
     const depth = this.fnDepthStack[this.fnDepthStack.length - 1] ?? 0;
     let skipSlot = null;
-    if (expr?.type === "string" && !expr.isList && expr.isVarRef) {
+        if (expr?.type === "string" && !expr.isList && (expr.isVarRef || expr.isListAccess)) {
       if (this.isOwnedString(expr.addr)) {
         skipSlot = expr.addr; // returning a local: its reference moves out
       } else {
@@ -2803,7 +2803,9 @@ entry:
         name: `p${i}`,
       }));
 
-      const isListReturn = ["split"].includes(name);
+            // list-returning stdlib functions declare their Zen type in the schema (zenRet)
+      const listInner = fn.zenRet?.match(/^List<(.+)>$/)?.[1];
+      const isListReturn = !!listInner;
 
       this.setFunction(
         `${name}`,
@@ -2811,8 +2813,8 @@ entry:
           name,
           returnType: isListReturn ? "List" : this.revertType(fn.ret),
           params,
-          generic: { type: "List", generic: { type: "string" } },
-          retGeneric: isListReturn ? "string" : this.revertType(fn.ret), // temp for minimal check now. coz 'split' is the only list return. can be extend later
+          generic: { type: "List", generic: { type: listInner || "string" } },
+          retGeneric: isListReturn ? listInner : this.revertType(fn.ret), // temp for minimal check now. coz 'split' is the only list return. can be extend later
         },
         node,
       );

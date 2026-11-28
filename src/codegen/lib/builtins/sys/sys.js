@@ -48,6 +48,14 @@ export class ZenSys {
         `${tmp} = call ptr @_sys_argv(i32 ${loadedC}, ptr ${loadedPtr})`,
       );
 
+      this.IRB.declareOneTime(
+        "zen_list_set_meta",
+        "declare void @_zen_list_set_meta(ptr, i32, i32)",
+      );
+      this.IRB.emit(
+        `call void @_zen_list_set_meta(ptr ${tmp}, i32 1, i32 ${this.IRB.getListTypeCode("string")})`,
+      );
+
       return {
         ptr: tmp,
         type: "string",
@@ -59,6 +67,8 @@ export class ZenSys {
         retGeneric: "string",
         generic: { type: "List", generic: { type: "string" } },
         postOrPrefix: false,
+        isTemp: true,
+        isDirectCall: true
       };
     }
 

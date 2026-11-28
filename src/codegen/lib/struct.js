@@ -1,4 +1,3 @@
-/* zen-arc-handles */
 import { PRIMITIVE_TYPES } from "../../config/config.js";
 
 export class Struct {
@@ -247,14 +246,17 @@ export class Struct {
           globalScope,
         );
         ptr = result.ptr;
-        if (!globalScope) this.IRB.ownString(ptr);} else {
+        if (!globalScope) this.IRB.ownString(ptr);
+      } else {
         ptr = this.IRB.allocStructStorage(structInfo, structName, globalScope);
         this.IRB.applyFieldInitializers(ptr, structName, structInfo);
         this.IRB.emitStructLiteral(structName, value, globalScope, ptr);
-      }} else if (value === null) {
+      }
+    } else if (value === null) {
       ptr = this.IRB.allocStructStorage(structInfo, structName, globalScope);
       this.IRB.applyFieldInitializers(ptr, structName, structInfo);
-      if (isOpaque && structName !== "Ptr" && !globalScope) this.IRB.ownString(ptr);} else {
+      if (isOpaque && structName === "Map" && !globalScope) this.IRB.ownString(ptr);
+        } else {
       this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`);
       const expr = this.expr.handleExpression(value);
 
@@ -287,8 +289,8 @@ export class Struct {
         }
 
         if (structName !== "Ptr" && !expr.isTemp) {
-  this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-  this.IRB.emit(`call void @zen_retain(ptr ${valuePtr})`);
+          this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          this.IRB.emit(`call void @zen_retain(ptr ${valuePtr})`);
         }
 
         this.IRB.emit(`store ptr ${valuePtr}, ptr ${ptr}`);
@@ -301,13 +303,11 @@ export class Struct {
           `call void @llvm.memcpy.p0.p0.i64(` +
             `ptr ${ptr}, ptr ${expr.ptr}, i64 ${structInfo.byteSize}, i1 false)`,
         );
-       if (!expr.isTemp) this.IRB.retainStructFields(ptr, structName);
+        if (!expr.isTemp) this.IRB.retainStructFields(ptr, structName);
       }
 
-      if (!isOpaque && !structInfo.isBuiltin && !globalScope) {
-  this.IRB.ownStruct(ptr, structName);
-} else if (isOpaque && structName !== "Ptr" && !globalScope) {
-  this.IRB.ownString(ptr);
+      if (isOpaque && structName !== "Ptr" && !globalScope) {
+        this.IRB.ownString(ptr);
       }
     }
 
@@ -552,11 +552,9 @@ if (freeFn) {
   this.IRB.emit(`${endLabel}:`);
 }
 
-      if (this.IRB.isArcHandle(structInfo.layout[fieldIndex].type) && !value.isTemp) {
-        this.IRB.retainPtr(ptrValue);
-      }
       this.IRB.emit(`store ptr ${ptrValue}, ptr ${finalPtr}`);
-    } else {this.IRB.emit(`store ${llvmType} ${value.ptr}, ptr ${finalPtr}`);
+    } else {
+      this.IRB.emit(`store ${llvmType} ${value.ptr}, ptr ${finalPtr}`);
     }
   }
 }
