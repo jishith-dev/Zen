@@ -615,6 +615,7 @@ export class Call {
               local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
             }
           }
+          this.IRB.releaseTempListArgs(args, local);
         }
       } else {
         callTmp = this.IRB.newTemp();
@@ -640,6 +641,7 @@ export class Call {
             local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
           }
         }
+        this.IRB.releaseTempListArgs(args, local);
       }
 
       if (asStatement) {

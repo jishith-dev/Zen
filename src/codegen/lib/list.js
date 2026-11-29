@@ -201,6 +201,12 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
             p = tmp;
           }
 
+          if (this.IRB.isArcHandle(expr.type) && !expr.isTemp) {
+            const hv = this.IRB.newTemp();
+            this.IRB.emit(`${hv} = load ptr, ptr ${p}`);
+            this.IRB.retainPtr(hv);
+          }
+
           this.IRB.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`);
           return;
         }

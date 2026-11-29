@@ -4881,7 +4881,7 @@ return {
       global,
       isVarRef: false,
       isStruct,
-      isTemp: isStruct && this.isArcHandle(method.returnType)
+      isTemp: (method.returnType === "string" && !method.returnsBorrowed),
     };
   }
 
@@ -5222,6 +5222,7 @@ return {
   }
 
   getListTypeCode(type) {
+    if (type === "Map") return 6;
     if (this.hasStruct(type)) {
       let h = 2166136261;
       for (let i = 0; i < type.length; i++) {

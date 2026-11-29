@@ -1374,6 +1374,7 @@ const BUILTIN_STRUCT_METHODS = {
     },
 
     loadString: {
+      returnsBorrowed: true,
       returnType: "string",
       args: [],
       llvmName: "_zen_ptr_loadString",
