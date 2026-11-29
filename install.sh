@@ -294,7 +294,7 @@ detect_rc_file() {
 
 clone_ref() {
   rm -rf "$TMP_CLONE_DIR"
-  git clone --quiet --branch "$REF" --depth 1 "$REPO" "$TMP_CLONE_DIR"
+  git -c advice.detachedHead=false clone --quiet --branch "$REF" --depth 1 "$REPO" "$TMP_CLONE_DIR" 2>>"$LOG_FILE"
 }
 
 main() {

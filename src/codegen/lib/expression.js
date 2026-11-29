@@ -799,6 +799,16 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 this.IRB.anonymFunctions.set(argNode.name, data);
 
                 arg = this.func.handleFunction(argNode, true);
+                } else if (argNode.type === "STRUCT_LITERAL") {
+                const sType =
+                  fn.params[i]?.type?.type || fn.params[i]?.type;
+                arg = {
+                  ...this.IRB.emitStructLiteral(sType, argNode),
+                  type: sType,
+                  isStruct: true,
+                  isTemp: true,
+                };
+                this.IRB.emitExpr(arg);
               } else if (argNode.type === "ARRAY") {
                 const param = fn.params[i];
                 const wrapped = param?.type;

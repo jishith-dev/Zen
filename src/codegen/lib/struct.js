@@ -106,6 +106,14 @@ export class Struct {
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i];
 
+      if (this.IRB.usesThis(f.value)) {
+        this.IRB.emitError(
+          "ReferenceError",
+          `'this' cannot be used in a field initializer of struct '${name}'`,
+          f.value,
+        );
+      }
+
       const fieldType =
         f.type === "List" ? this.IRB.getDeepestGeneric(f.generic) : f.type;
 
@@ -236,7 +244,7 @@ export class Struct {
     let isRet = false;
 
     if (value?.type === "STRUCT_LITERAL") {
-      this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`);
+      this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`, node);
 
       if (structName === "Map") {
         
@@ -248,16 +256,16 @@ export class Struct {
         ptr = result.ptr;
         if (!globalScope) this.IRB.ownString(ptr);
       } else {
-        ptr = this.IRB.allocStructStorage(structInfo, structName, globalScope);
+        ptr = this.IRB.allocStructStorage(node, structInfo, structName, globalScope);
         this.IRB.applyFieldInitializers(ptr, structName, structInfo);
         this.IRB.emitStructLiteral(structName, value, globalScope, ptr);
       }
     } else if (value === null) {
-      ptr = this.IRB.allocStructStorage(structInfo, structName, globalScope);
+      ptr = this.IRB.allocStructStorage(node, structInfo, structName, globalScope);
       this.IRB.applyFieldInitializers(ptr, structName, structInfo);
       if (isOpaque && structName === "Map" && !globalScope) this.IRB.ownString(ptr);
         } else {
-      this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`);
+      this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`, node);
       const expr = this.expr.handleExpression(value);
 
       if (expr.isList || expr.type !== structName) {
@@ -273,6 +281,7 @@ export class Struct {
       const needAllocate = expr.type !== "Map";
 
       ptr = this.IRB.allocStructStorage(
+        node,
         structInfo,
         structName,
         globalScope,
@@ -413,8 +422,19 @@ export class Struct {
       ctx.depth = this.IRB.getListDepth(fieldMeta?.generic);
     }
 
-    const value = this.expr.handleExpression(node.value, false, ctx);
+   /* const value = this.expr.handleExpression(node.value, false, ctx);
+*/
 
+    const value =
+       node.value.type === "STRUCT_LITERAL" && this.IRB.hasStruct(ctx.type)
+        ? {
+            ...this.IRB.emitStructLiteral(ctx.type, node.value),
+            type: ctx.type,
+            isStruct: true,
+            isTemp: true,
+          }
+        : this.expr.handleExpression(node.value, false, ctx);
+    
     const expected = fieldMeta?.type;
     const expectedIsList = fieldMeta?.isList;
     const fieldName = fieldMeta?.name;

@@ -160,18 +160,12 @@ export class HandleFunction {
 
       // update return type
 
-      fn.returnType = retType;
-
+      if (fn.returnType && typeof fn.returnType === "object") fn.returnType.type = retType;
+        
+      else fn.returnType = retType;
       this.IRB.getActiveFunction().returnType = retType;
 
-      /*      if (node.value.type === "CALL") {
-       
-              const fn = this.IRB.resolveFunction(node.value.name);
-
-                if (fn) {
-                    fn.returnType = retType;
-                }
-            }*/
+    
       const llvmReturnType = this.IRB.getLLVMType(retType);
 
       this.IRB.getActiveFunction().body.unshift(
@@ -674,8 +668,17 @@ return;
           this.IRB.createData({
             ptr: p.ptr,
             llvmType: "ptr",
-            type: p.type,
-            generic: { generic: { type: p.type } },
+            type:
+              p.type === "List"
+                ? this.IRB.getDeepestGeneric(p.restGeneric)
+                : p.type,
+            generic: {
+              type: "List",
+              generic:
+                p.type === "List"
+                  ? { type: "List", generic: p.restGeneric }
+                  : { type: p.type },
+            },
             isConstant: p.isConstant,
             isGlobal: false,
             isList: true,
@@ -756,7 +759,7 @@ return;
     if (returnType === "void" && this.hasRet) {
       this.IRB.emitError(
         "TypeError",
-        `Function '${name}' has a void return type and cannot return a value`,
+       `${isMethod ? "Method" : "Function"} '${isMethod ? `${node.structName}.${node.name}` : name}' has a void return type and cannot return a value`,
         node,
       );
     }

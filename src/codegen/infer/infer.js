@@ -156,7 +156,10 @@ export class InferType {
             }
           }
 
-          const objectType = this.infer(member.object);
+          const objectType =
+            member.object.type === "THIS"
+              ? this.IRB.currentStruct
+              : this.infer(member.object);
 
           const methodName = member.field;
 
@@ -817,6 +820,10 @@ export class InferType {
         if (!node.elements?.length) return "List<?>";
         let elem = null;
         for (const el of node.elements) {
+          if (el?.type === "STRUCT_LITERAL") {
+            elem = elem ?? "?";
+            continue;
+          }
           const t = this.inferFull(el);
           if (t == null) return null;
           elem = elem == null ? t : this.unifyTypes(elem, t, node);

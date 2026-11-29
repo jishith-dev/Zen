@@ -443,7 +443,7 @@ export class Module {
 
   registerImportedStruct(name, tables, node, hidden, via) {
     const s = tables.structTable.get(name);
-    if (!s) return;
+    if (!s || s.isBuiltin) return;
 
     const existing = this.IRB.hasStruct(name) ? this.IRB.getStruct(name) : null;
 

@@ -248,9 +248,7 @@ export class Compiler {
     } else if (type === "remote") {
       this.source = await this.fetchRemote(input);
     } else {
-      console.error(
-        "error: Invalid input - expected .zen file, project dir, or URL",
-      );
+      console.error(`error: file not found: ${input}`);
       process.exit(1);
     }
   }

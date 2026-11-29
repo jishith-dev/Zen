@@ -205,7 +205,8 @@ export class Call {
 
       if (arg.type === "STRUCT_LITERAL") {
         // Determine the expected struct type from the param's declared type
-        const paramType = param?.type?.type || param?.type;
+        const rp = param || fn.params.find((p) => p.isRest);
+        const paramType = rp?.type?.type || rp?.type || arg.typeName;
 
         if (!paramType || !this.IRB.hasStruct(paramType)) {
           this.IRB.emitError(
@@ -281,7 +282,7 @@ export class Call {
         this.IRB.anonymFunctions.set(arg.name, data);
         val = this.func.handleFunction(arg, true);
       } else if (arg.type === "ARRAY") {
-        const wrapped = param.type;
+        const wrapped = (param || fn.params.find((p) => p.isRest)).type;
 
         const listGeneric = {
           generic: wrapped.generic,
@@ -443,7 +444,8 @@ export class Call {
       }
 
       // declared type vs inferred type check
-      if (expectedType && inferredType && expectedType !== inferredType) {
+      const isListRest = expectedType === "List";
+      if (!isListRest && expectedType && inferredType && expectedType !== inferredType) {
         this.IRB.emitError(
           "TypeError",
           `Rest parameter expects ${expectedType} but got ${inferredType}`,
@@ -454,7 +456,7 @@ export class Call {
       for (const a of restArgs) {
         const t = a.type;
 
-        if (expectedType && t !== expectedType) {
+       if (!isListRest && expectedType && t !== expectedType) {
           this.IRB.emitError(
             "TypeError",
             `Rest parameter expects ${expectedType} but got ${t}`,
@@ -463,9 +465,9 @@ export class Call {
         }
       }
 
-      const elementSize = this.IRB.sizeOf(inferredType);
+      const elementSize = isListRest ? 8 : this.IRB.sizeOf(inferredType);
 
-      const llvmType = this.IRB.getLLVMType(inferredType);
+      const llvmType = isListRest ? "ptr" : this.IRB.getLLVMType(inferredType);
       const listPtr = this.IRB.newTemp();
 
       local.push(`${listPtr} = call ptr @_zen_list_new(i64 ${elementSize})`);
@@ -484,7 +486,7 @@ export class Call {
 
       for (let i = 0; i < count; i++) {
         const a = restArgs[i];
-        if (a.isList) {
+       if (a.isList && !isListRest) {
           argStr.push(`ptr ${a.ptr}`);
           continue;
         }
@@ -503,9 +505,12 @@ export class Call {
 
         this.IRB.emitAlloca(tmp, llvmType);
 
-        local.push(`store ${llvmType} ${a.ptr}, ptr ${tmp}`);
+        
+        if (!a.isStruct) local.push(`store ${llvmType} ${a.ptr}, ptr ${tmp}`);
 
-        local.push(`call void @_zen_list_push(ptr ${listPtr}, ptr ${tmp})`);
+        local.push(
+          `call void @_zen_list_push(ptr ${listPtr}, ptr ${a.isStruct ? a.ptr : tmp})`,
+        );
       }
 
       argStr.push(`ptr ${listPtr}`);

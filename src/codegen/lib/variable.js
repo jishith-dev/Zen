@@ -354,7 +354,17 @@ export class Variable {
         const struct = this.IRB.getStruct(valExpr.type);
 
         if (struct.isBuiltin && struct.isOpaque) {
-          this.IRB.emit(`store ptr ${valExpr.ptr}, ptr ${expr.raw}`);
+            let hv = valExpr.ptr;
+          if (valExpr.needsLoad) {
+            hv = this.IRB.newTemp();
+            this.IRB.emit(`${hv} = load ptr, ptr ${valExpr.ptr}`);
+          }
+          if (!valExpr.isTemp) this.IRB.retainPtr(hv);
+          const oldEl = this.IRB.newTemp();
+          this.IRB.emit(`${oldEl} = load ptr, ptr ${expr.raw}`);
+          this.IRB.emit(`store ptr ${hv}, ptr ${expr.raw}`);
+          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.IRB.emit(`call void @zen_release(ptr ${oldEl})`);
         } else {
           this.IRB.declareOneTime(
             "llvm.memcpy.p0.p0.i64",

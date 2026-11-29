@@ -1412,6 +1412,7 @@ releaseTempListArgs(argExprs, local) {
           ptr: temp,
           name: p.name,
           type: p.type.type,
+          restGeneric: p.type?.generic,
           llvmType: "ptr",
           isRest: true,
           isConstant: p.isConstant,
@@ -2876,7 +2877,9 @@ entry:
     this.declareOneTime("zen_map_new", "declare ptr @_zen_map_new()");
 
     for (const prop of mapLiteral.properties) {
-      const keyPtr = this.newGlobalStringEmit(prop.key);
+      const keyData = this.newGlobalString(prop.key);
+      this.emit(keyData.local[0]);
+      const keyPtr = { name: keyData.local[0].split(" ")[0] };
 
       // NESTED MAP
       if (prop.value.type === "STRUCT_LITERAL") {
@@ -2945,6 +2948,10 @@ entry:
           this.emit(
             `call void @zen_map_set_string(ptr ${parentMapPtr}, ptr ${keyPtr.name}, ptr ${raw})`,
           );
+          if (value.isTemp || value.isLiteral) {
+            this.declareOneTime("_zen_string_free", "declare void @_zen_string_free(ptr)");
+            this.emit(`call void @_zen_string_free(ptr ${raw})`);
+          }
           break;
 
         case "long":
@@ -3883,7 +3890,13 @@ return {
       }
 
       default:
-        this.emitError("TypeError", `List has no property .${field}`, node);
+        this.emitError(
+          "TypeError",
+          Array.isArray(node?.args)
+            ? `List has no method .${field}()`
+            : `List has no property .${field}`,
+          node,
+        );
     }
   }
 
@@ -4172,6 +4185,13 @@ return {
     globalScope = false,
     existingPtr = null,
   ) {
+    if (mapLiteralNode?.typeName && mapLiteralNode.typeName !== structName) {
+      this.emitError(
+        "TypeError",
+        `Cannot use '${mapLiteralNode.typeName}' literal where '${structName}' is expected`,
+        mapLiteralNode,
+      );
+    }
     if (structName === "Map") {
       return this.emitMapLiteral(mapLiteralNode, globalScope);
     }
@@ -4523,7 +4543,7 @@ return {
     this.registerBuiltInStructs("TcpServer", [], { opaque: true });
   }
 
-  allocStructStorage(structInfo, structName, globalScope, allocate = true) {
+  allocStructStorage(node, structInfo, structName, globalScope, allocate = true) {
     // speacial case for Map
 
     if (structName === "Map") {
@@ -4562,7 +4582,7 @@ return {
       return ptr;
     }
 
-    this.guardStackOp(`STRUCT_INSTANCE - ${structName}`);
+    this.guardStackOp(`STRUCT_INSTANCE - ${structName}`, node);
     const ptr = this.newTemp();
     this.emitAlloca(ptr, llvmType);
     if (isOpaque) {
@@ -5446,8 +5466,15 @@ return {
     return { ctx, trampolineName };
   }
 
+    usesThis(node) {
+    if (!node || typeof node !== "object") return false;
+    if (node.type === "THIS") return true;
+    return Object.values(node).some((v) => this.usesThis(v));
+    }
+
   applyFieldInitializers(ptr, structName, structInfo) {
     for (const field of structInfo.layout) {
+        
       const fieldPtr = this.newTemp();
 
       this.emit(
@@ -5653,8 +5680,8 @@ return {
       const expr = this.expr.handleExpression(field.value, false, structName);
 
       this.emitExpr(expr);
-
-      if (!field.isList && field.type !== "Ptr" && this.hasStruct(field.type)) {
+      
+    if (!field.isList && field.type !== "Ptr" && this.hasStruct(field.type) && !this.getStruct(field.type).isOpaque) {
         this.declareOneTime(
           "llvm.memcpy.p0.p0.i64",
           "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",

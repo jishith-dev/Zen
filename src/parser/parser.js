@@ -290,8 +290,31 @@ export class Parser {
 
     if (
       this.match("IDENTIFIER") &&
-      (this.peek("LEFT_PARENTHESIS") || this.isGenericStart(this.pos + 1))
+            (this.peek("LEFT_PARENTHESIS") || this.isGenericStart(this.pos + 1))
     ) {
+      let p = this.pos + 1,
+        d = 0;
+      for (; p < this.tokens.length; p++) {
+        const t = this.tokens[p].type;
+        if (t === "EOF") break;
+        if (t === "LEFT_PARENTHESIS") d++;
+        else if (t === "RIGHT_PARENTHESIS" && --d === 0) break;
+      }
+      const n = this.tokens[p + 1];
+      if (
+        n &&
+        (n.type === "BLOCK_START" ||
+          n.type === "TYPE" ||
+          n.type === "IDENTIFIER" ||
+          (n.type === "KEYWORD" &&
+            ["void", "auto", "List", "Map"].includes(n.value)))
+      ) {
+        this.IRB.emitError(
+          "SyntaxError",
+          `Unexpected method declaration '${this.current().value}(...)': a previous block is likely unclosed`,
+          this.lineAndColumn(),
+        );
+      }
       const start = this.pos;
       const name = this.current().value;
 
@@ -1198,7 +1221,14 @@ export class Parser {
 
     // IMPLICIT VOID
 
-    if (this.match("BLOCK_START")) {
+    if (isExtern && this.match("NEWLINE")) {
+      returnType = {
+        type: "void",
+        dimensions: [],
+      };
+    }
+
+    else if (this.match("BLOCK_START")) {
       this.skipNewlines();
       returnType = {
         type: "void",
@@ -1881,7 +1911,7 @@ export class Parser {
     if (
       this.match("MINUS") ||
       this.match("BANG") ||
-      this.tokens[this.pos].value === "~" ||
+      (this.current().type !== "string" && this.current().value === "~") ||
       this.match("PLUS_PLUS") ||
       this.match("PLUS") ||
       this.match("MINUS_MINUS")
@@ -2133,6 +2163,18 @@ export class Parser {
         value: "this",
       });
     }
+
+    // TYPED LITERAL: Person { ... } / Map { ... }
+    if (
+      (token.type === "IDENTIFIER" || this.matchKeyword("Map")) &&
+      this.peek("BLOCK_START")
+    ) {
+      this.advance();
+      const lit = this.parseStructLiteral();
+      lit.typeName = token.value;
+      return lit;
+    }
+
 
     // VARIABLE
     if (token.type === "IDENTIFIER") {
