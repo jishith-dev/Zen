@@ -263,7 +263,7 @@ export class Struct {
     } else if (value === null) {
       ptr = this.IRB.allocStructStorage(node, structInfo, structName, globalScope);
       this.IRB.applyFieldInitializers(ptr, structName, structInfo);
-      if (isOpaque && structName === "Map" && !globalScope) this.IRB.ownString(ptr);
+      if (isOpaque && this.IRB.isArcHandle(structName) && !globalScope) this.IRB.ownString(ptr);
         } else {
       this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`, node);
       const expr = this.expr.handleExpression(value);
@@ -533,6 +533,12 @@ const isStructCopy =
       }
 
       const fieldType = structInfo.layout[fieldIndex].type;
+
+            if (!isList && this.IRB.isArcHandle(fieldType)) {
+        if (!value.isTemp) this.IRB.retainPtr(ptrValue);
+        this.IRB.storeHandle(finalPtr, ptrValue);
+        return;
+            }
 
             if (isList || fieldType === "string") {
         const needsRetain = isList

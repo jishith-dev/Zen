@@ -64,6 +64,8 @@ export class ZenNetwork {
       local: [],
       global: [],
       postOrPrefix: false,
+      isStruct: this.IRB.hasStruct(returnType),
+      isTemp: this.IRB.isArcHandle(returnType)
     };
   }
 }

@@ -354,6 +354,10 @@ return;
         value = tmp;
       }
 
+      if (this.IRB.isArcHandle(funcType)) {
+        this.IRB.emitHandleReturnReleases(expr, value);
+      }
+
       this.IRB.emit(`ret ptr ${value}`);
       return;
     }

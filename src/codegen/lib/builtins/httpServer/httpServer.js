@@ -70,7 +70,8 @@ export class ZenHttpServer {
       local: [],
       global: [],
       postOrPrefix: false,
-      isTemp: returnType === "string"
+      isStruct: this.IRB.hasStruct(returnType),
+      isTemp: returnType === "string" || this.IRB.isArcHandle(returnType)
     };
   }
 }

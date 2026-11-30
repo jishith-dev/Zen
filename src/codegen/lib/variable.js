@@ -478,7 +478,16 @@ export class Variable {
           t = srcPtr;
         }
 
-        this.IRB.emit(`store ptr ${t}, ptr ${orgData.ptr}`);
+        if (this.IRB.isArcHandle(orgData.type)) {
+          if (!srcIsTemp) this.IRB.retainPtr(t);
+          const old = this.IRB.newTemp();
+          this.IRB.emit(`${old} = load ptr, ptr ${orgData.ptr}`);
+          this.IRB.emit(`store ptr ${t}, ptr ${orgData.ptr}`);
+          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.IRB.emit(`call void @zen_release(ptr ${old})`);
+        } else {
+          this.IRB.emit(`store ptr ${t}, ptr ${orgData.ptr}`);
+        }
 
         return;
       }
@@ -742,8 +751,17 @@ export class Variable {
   }
 } else if (this.IRB.hasStruct(valExpr.type)) {
         const structInfo = this.IRB.getStruct(valExpr.type);
-        if (structInfo.isBuiltin && structInfo.isOpaque) {
+                if (structInfo.isBuiltin && structInfo.isOpaque) {
+          let old = null;
+          if (!isVarDecl && this.IRB.isArcHandle(valExpr.type)) {
+            old = this.IRB.newTemp();
+            this.IRB.emit(`${old} = load ptr, ptr ${ptr}`);
+          }
           this.IRB.emit(`store ptr ${valExpr.ptr}, ptr ${ptr}`);
+          if (old) {
+            this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+            this.IRB.emit(`call void @zen_release(ptr ${old})`);
+          }
         } else {
           const size = structInfo.byteSize;
           this.IRB.declareOneTime(
@@ -913,8 +931,17 @@ export class Variable {
             this.IRB.emit(`store ptr ${val.ptr}, ptr ${tmp}`);
             ptr = tmp;
           } else {
-            // Assignment reuse existing storage
+              // Assignment reuse existing storage
+            let old = null;
+            if (this.IRB.isArcHandle(val.type)) {
+              old = this.IRB.newTemp();
+              this.IRB.emit(`${old} = load ptr, ptr ${ptr}`);
+            }
             this.IRB.emit(`store ptr ${val.ptr}, ptr ${ptr}`);
+            if (old) {
+              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+              this.IRB.emit(`call void @zen_release(ptr ${old})`);
+            }
           }
         } else {
           const size = this.IRB.getStruct(val.type).byteSize;

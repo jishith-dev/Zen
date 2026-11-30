@@ -92,7 +92,7 @@ static void append_utf8(char **buf, size_t *len, size_t *cap, int code) {
 
 static void json_check_alive(ZenJson *j) {
   if (!j)
-    zen_error("MemoryError", "Json is null");
+    zen_error("JsonError", "Json is not parsed. Call Json.parse() before using it");
 }
 
 static ZenJson *json_new(ZenJsonType type) {

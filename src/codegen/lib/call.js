@@ -348,6 +348,18 @@ export class Call {
         local.push(`call void @${mangledName}(${argStr.join(", ")})`);
       }
 
+      for (const a of args) {
+        if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
+          this.IRB.declareOneTime(
+            "_zen_string_free",
+            "declare void @_zen_string_free(ptr)",
+          );
+          local.push(`call void @_zen_string_free(ptr ${a.ptr})`);
+        }
+      }
+      this.IRB.releaseTempStructArgs(args, local);
+      this.IRB.releaseTempListArgs(args, local);
+
       if (asStatement) {
         this.IRB.emit(local.join("\n"));
         this.IRB.globals.push(global.join("\n"));

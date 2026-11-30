@@ -972,12 +972,14 @@ export class IRBuilder {
     this.freeTempStructArgs(argExprs, local);
     }
 
-  forEachStringField(ptr, structName, fn, put = (l) => this.emit(l), includeLists = false) {
+  
+    forEachStringField(ptr, structName, fn, put = (l) => this.emit(l), includeLists = false, includeHandles = false) {
     const info = this.getStruct(structName);
     for (const f of info.layout) {
       if (f.dimensions?.length) continue;
       if (f.isList && !includeLists) continue;
-      const isLeaf = f.isList || f.type === "string";
+      const isHandle = includeHandles && !f.isList && this.isArcHandle(f.type);
+      const isLeaf = f.isList || f.type === "string" || isHandle;
       const isUserStruct =
         !isLeaf && this.hasStruct(f.type) && !this.getStruct(f.type).isBuiltin;
       if (!isLeaf && !isUserStruct) continue;
@@ -986,9 +988,9 @@ export class IRBuilder {
         `${fp} = getelementptr %${structName}, ptr ${ptr}, i32 0, i32 ${f.index}`,
       );
       if (isLeaf) fn(fp);
-      else this.forEachStringField(fp, f.type, fn, put, includeLists);
+      else this.forEachStringField(fp, f.type, fn, put, includeLists, includeHandles);
     }
-  }
+    }
 
   
   releaseStructFields(ptr, structName, out = null) {
@@ -1003,6 +1005,7 @@ export class IRBuilder {
         put(`call void @zen_release(ptr ${v})`);
       },
       put,
+      true,
       true
     );
   }
@@ -2890,6 +2893,10 @@ entry:
         this.emit(
           `call void @zen_map_set_map(ptr ${parentMapPtr}, ptr ${keyPtr.name}, ptr ${nestedMapPtr})`,
         );
+
+        this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.emit(`call void @zen_release(ptr ${nestedMapPtr})`);
+        
         continue;
       }
 
@@ -2914,6 +2921,11 @@ entry:
         this.emit(
           `call void @zen_map_set_list(ptr ${parentMapPtr}, ptr ${keyPtr.name}, ptr ${raw}, i32 ${depth}, i32 ${deepestType})`,
         );
+
+        if (value.isListLiteral || value.isDirectCall || value.isTemp) {
+          this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.emit(`call void @zen_release(ptr ${raw})`);
+         }
         continue;
       }
 
@@ -2921,6 +2933,11 @@ entry:
         this.emit(
           `call void @zen_map_set_map(ptr ${parentMapPtr}, ptr ${keyPtr.name}, ptr ${raw})`,
         );
+
+        if (value.isTemp) {
+          this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.emit(`call void @zen_release(ptr ${raw})`);
+        }
         continue;
       }
 
@@ -4179,6 +4196,13 @@ return {
     return listPtr;
   }
 
+    storeHandle(addr, val) {
+    const old = this.newTemp();
+    this.emit(`${old} = load ptr, ptr ${addr}`);
+    this.emit(`store ptr ${val}, ptr ${addr}`);
+    this.releasePtr(old);
+    }
+
   emitStructLiteral(
     structName,
     mapLiteralNode,
@@ -4346,7 +4370,10 @@ return {
             this.emit(`${hv} = load ptr, ptr ${expr.ptr}`);
           }
           if (!expr.isTemp) this.retainPtr(hv);
+          const oldF = this.newTemp();
+          this.emit(`${oldF} = load ptr, ptr ${fieldPtr}`);
           this.emit(`store ptr ${hv}, ptr ${fieldPtr}`);
+          this.releasePtr(oldF);
           continue;
         }this.declareOneTime(
           "llvm.memcpy.p0.p0.i64",
@@ -4600,6 +4627,7 @@ return {
     basePtr,
     node,
     obj,
+    fieldAddr = null
   ) {
     const method = BUILTIN_STRUCT_METHODS?.[structName]?.[methodName];
 
@@ -4607,18 +4635,6 @@ return {
       this.emitError(
         "ReferenceError",
         `'${structName}' has no method '${methodName}()'`,
-        node,
-      );
-    }
-
-    if (
-      structName === "Json" &&
-      methodName !== "parse" &&
-      !this.JsonParseMap.has(object.name)
-    ) {
-      this.emitError(
-        "SemanticError",
-        `'Json.${methodName}()' can only be used after 'Json.parse()'`,
         node,
       );
     }
@@ -4788,19 +4804,20 @@ return {
   }
 };
 
-    if (method.storeResult) {
+     if (method.storeResult) {
       const temp = this.newTemp();
-
       local.push(`${temp} = call ptr @${fnName}(${callArgs.join(", ")})`);
-      if (obj && obj.type === structName && this.isArcHandle(structName)) {
+      const target = fieldAddr ?? obj.ptr;
+      if (this.isArcHandle(structName)) {
         const oldH = this.newTemp();
-        local.push(`${oldH} = load ptr, ptr ${obj.ptr}`);
-        local.push(`store ptr ${temp}, ptr ${obj.ptr}`);
+        local.push(`${oldH} = load ptr, ptr ${target}`);
+        local.push(`store ptr ${temp}, ptr ${target}`);
         this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
         local.push(`call void @zen_release(ptr ${oldH})`);
       } else {
-        local.push(`store ptr ${temp}, ptr ${obj.ptr}`);
-      }freeTempArgs()
+        local.push(`store ptr ${temp}, ptr ${target}`);
+      }
+      freeTempArgs()
 
       return {
         ptr: null,
@@ -4881,7 +4898,9 @@ return {
       global,
       isVarRef: false,
       isStruct,
-      isTemp: (method.returnType === "string" && !method.returnsBorrowed),
+      isTemp:
+        (isStruct && this.isArcHandle(method.returnType)) ||
+        (method.returnType === "string" && !method.returnsBorrowed)
     };
   }
 
@@ -4896,16 +4915,6 @@ return {
       );
     }
 
-    // Json state validation
-    if (structName === "Json" && !this.JsonParseMap.has(object.name)) {
-      this.emitError(
-        "SemanticError",
-        `'Json.${propName}' can only be used after 'Json.parse()'`,
-        node,
-      );
-    }
-
-    // Property should never have arguments
     if (node?.args && node.args.length > 0) {
       this.emitError(
         "ArgumentError",

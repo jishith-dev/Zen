@@ -596,6 +596,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
         let basePtr = object.ptr;
 
         let fieldInfo = null;
+        let fieldAddr = null;
 
         // WALK CHAIN
 
@@ -694,9 +695,23 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 basePtr,
                 node,
                 object,
+                fieldAddr
               );
 
-              if (builtin) return builtin;
+              if (builtin) {
+                if (
+                  i === 0 &&
+                  object.isTemp &&
+                  this.IRB.isArcHandle(structName)
+                ) {
+                  this.IRB.declareOneTime(
+                    "zen_release",
+                    "declare void @zen_release(ptr)",
+                  );
+                  builtin.local.push(`call void @zen_release(ptr ${basePtr})`);
+                }
+                return builtin;
+              }
             } else {
               const builtin = this.IRB.handleBuiltinStructProp(
                 structName,
@@ -1188,6 +1203,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
             `${ptr} = getelementptr %${structName}, %${structName}* ${basePtr}, i32 0, i32 ${fieldIndex}`,
           );
           basePtr = ptr;
+          fieldAddr = ptr;
 
           structName = fieldInfo.type;
 
