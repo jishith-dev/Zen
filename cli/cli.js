@@ -28,10 +28,9 @@ const VALID_COMMANDS = new Set([
   "logout",
   "unpublish",
   "--help",
-  "help",
-  "--h",
+  "-h",
   "--version",
-  "--v",
+  "-v",
   "version",
   "update",
   "fmt",
@@ -144,14 +143,13 @@ Update:
 
 Version:
   zen --version
-  zen --v
+  zen -v
   zen version
   zen version <package>
 
 Other:
   zen --help
-  zen --h
-  zen help
+  zen -h
 
 Optimization Levels:
   -O0    No optimization
@@ -184,12 +182,12 @@ export class CLI {
       return;
     }
 
-    if (command === "--help" || command === "--h" || command === "help") {
+    if (command === "--help" || command === "-h") {
       help();
       process.exit(0);
     }
 
-    if (command === "--version" || command === "--v" || command === "version") {
+    if (command === "--version" || command === "-v" || command === "version") {
       // pkg version
       if (this.args[1] !== undefined) {
         const pkgName = this.args[1];
