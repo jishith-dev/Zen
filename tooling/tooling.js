@@ -808,7 +808,7 @@ export class Compiler {
         "-Wl,-Bstatic,-lcrypto,-Bdynamic",
         "-lws2_32",
         "-lgdi32",
-        "-lcrypt32",
+        "-lcrypt32", "-lbcrypt",
       );
     } else {
       linkArgs.push("-lcrypto");
