@@ -382,8 +382,6 @@ export class Lexer {
     if (this.options.preserveComments) {
       this.addToken(TokenTypes.COMMENT, value);
     }
-
-    this.advance();
   }
 
   skipMultiLineComment() {

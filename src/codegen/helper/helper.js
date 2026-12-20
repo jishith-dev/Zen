@@ -1,4 +1,3 @@
-/* zen-arc-handles */
 import {
   LLVM_TYPES_MAP,
   ZEN_TYPES_MAP,
@@ -102,7 +101,7 @@ export class IRBuilder {
     this.ownedStack = []; // per scope: stack slots of string locals it owns
     this.fnDepthStack = []; // scope depth where each function's body starts
 
-    this.diagnosticMode = true;
+    this.diagnosticMode = false;
     this.DEBUG_IR = false; // debug mode
     this.exported = false; // exported module flag
     this.haveExport = false;

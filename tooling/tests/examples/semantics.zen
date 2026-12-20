@@ -68,7 +68,7 @@ screen(new_data.getString("name"))
 
 # Explicit pointer allocation
 
-extern fn malloc(int size) Ptr
+extern fn malloc(int) Ptr
 
 Ptr p = malloc(4)
 

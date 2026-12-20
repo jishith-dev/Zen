@@ -223,7 +223,7 @@ screen(ffi.trunc(2.9))
 # Ptr
 
 // allocation comes from libc, Ptr itself only reads, writes and frees
-extern fn malloc(int size) Ptr
+extern fn malloc(int) Ptr
 
 Ptr p = malloc(16)
 screen(p.isNull())

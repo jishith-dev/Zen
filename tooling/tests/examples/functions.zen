@@ -140,7 +140,7 @@ screen(await getName()) // no await behaviour
 
 # external declaration
 
-extern fn strlen(string source) int
+extern fn strlen(string) int
 
 int len = strlen("John Doe")
 
