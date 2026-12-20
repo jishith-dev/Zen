@@ -1,6 +1,6 @@
 # Error Reference
 
-Version: Zen v3.1.1
+Version: Zen v4.0.0-beta
 
 Every error is reported as `[Zen  <ErrorType>]` followed by a message. Compile-time errors also include the source location (`file:line:col`). Runtime errors include only the message, because location is not available at runtime.
 
@@ -41,3 +41,7 @@ Raised while the program runs. They stop the program immediately.
 - **JsonError**: a JSON operation fails: invalid JSON text, missing key, wrong getter type, number overflow for the getter used, or array index out of bounds.
 - **PanicError**: the program called `sys.panic()` to stop on an invalid state.
 - **NetworkError**: an HTTP request fails, including timeouts.
+
+## Note
+
+This list is not exhaustive. Zen is still evolving, so new error types may be added, and some errors may not be listed here yet. The error type in `[Zen  <ErrorType>]` is the stable part. If you hit an error type that is not listed, treat the message as the source of truth.

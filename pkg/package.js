@@ -687,7 +687,8 @@ export class Package {
         for (const [name, version] of Object.entries(config.dependencies)) {
           console.log(`Installing dependency ${name}@${version}...`);
 
-          execSync(`zen install ${name}@${version}`, {
+          
+          execSync(`"${process.execPath}" "${process.argv[1]}" install ${name}@${version}`, {
             stdio: "inherit",
           });
         }
@@ -976,7 +977,7 @@ export class Package {
       const installArgs = dev ? "--branch dev -y" : "-y";
       execSync(
         `curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/${branch}/install.sh | bash -s -- ${installArgs}`,
-        { stdio: "inherit", shell: true },
+        { stdio: "inherit", shell: process.platform === "win32" ? "bash" : true },
       );
 
       fs.writeFileSync(stampFile, stamp);
@@ -1040,7 +1041,7 @@ export class Package {
 
         const source = fs.readFileSync(filePath, "utf8");
 
-        // Remove Zen comments before scanning imports
+        // Remove comments before scanning imports
         const sourceWithoutComments = source
           .replace(/\/\*[\s\S]*?\*\//g, "")
           .replace(/\/\/.*$/gm, "")
@@ -1108,8 +1109,7 @@ export class Package {
           dependencies[importPath] = packageConfig.version;
         }
       }
-
-      // Start with main/bin entry
+      
       const entry = config.main || config.bin;
 
       if (!entry) {
@@ -1119,7 +1119,6 @@ export class Package {
 
       scanFile(path.join(projectDir, entry));
 
-      // Update zen.json
       config.dependencies = dependencies;
       config.native = scanNative();
 

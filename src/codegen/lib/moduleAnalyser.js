@@ -1,6 +1,7 @@
 import { Lexer } from "../../lexer/lexer.js";
 import { Parser } from "../../parser/parser.js";
 import { CodeGen } from "../codegen.js";
+import { isURL, fetchRemoteSync, remoteModuleName } from "./remote.js";
 import fs from "fs";
 import path from "path";
 import os from "os";
@@ -25,18 +26,32 @@ export class Module {
   }
 
   moduleAnalyser(node) {
-    const source =
-      node.source && node.source.endsWith(".zen")
-        ? path.resolve(this.moduleFiles.baseDir || process.cwd(), node.source)
-        : node.source;
+    const rawSource = node.source || "";
     const imports = node.names || [];
+    const baseUrl = this.moduleFiles.baseUrl || null;
 
-    if (/^https?:\/\//.test(node.source || "")) {
-      this.IRB.emitError(
-        "ImportError",
-        "URL imports are not supported yet",
-        node,
-      );
+    let remoteUrl = null;
+    if (isURL(rawSource)) {
+      remoteUrl = rawSource;
+    } else if (baseUrl && rawSource.endsWith(".zen")) {
+      remoteUrl = new URL(rawSource, baseUrl).href;
+    }
+
+    let source;
+    if (remoteUrl) {
+      try {
+        source = fetchRemoteSync(remoteUrl);
+      } catch (err) {
+        this.IRB.emitError(
+          "ImportError",
+          `Failed to fetch '${remoteUrl}': ${err.message}`,
+          node,
+        );
+      }
+    } else {
+      source = rawSource.endsWith(".zen")
+        ? path.resolve(this.moduleFiles.baseDir || process.cwd(), rawSource)
+        : rawSource;
     }
 
     // reset used namespace set
@@ -46,10 +61,12 @@ export class Module {
       this.IRB.emitError("ImportError", "import requires source", node);
     }
 
-    const symbolName = path
-      .relative(this.moduleFiles.projectRoot || process.cwd(), source)
-      .replace(/\.zen$/, "")
-      .replace(/[^A-Za-z0-9_]/g, "_");
+      const symbolName = remoteUrl
+      ? remoteModuleName(remoteUrl)
+      : path
+          .relative(this.moduleFiles.projectRoot || process.cwd(), source)
+          .replace(/\.zen$/, "")
+          .replace(/[^A-Za-z0-9_]/g, "_");
 
     if (
       this.loadingStack.has(source) ||
@@ -114,8 +131,10 @@ export class Module {
     //  this.IRB.sourceName = symbolName;
 
     const prevBase = this.moduleFiles.baseDir;
+    const prevUrl = this.moduleFiles.baseUrl;
     if (source.endsWith(".zen"))
       this.moduleFiles.baseDir = path.dirname(source);
+    this.moduleFiles.baseUrl = remoteUrl;
 
     const lexer = new Lexer(file, this.IRB);
     const tokens = lexer.tokenize();
@@ -143,6 +162,7 @@ export class Module {
       exportNames,
     };
 
+    this.moduleFiles.baseUrl = prevUrl;
     this.moduleFiles.baseDir = prevBase;
 
     const exports = ast

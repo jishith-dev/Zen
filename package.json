@@ -1,6 +1,6 @@
 {
   "name": "zen",
-  "version": "3.1.1",
+  "version": "4.0.0-beta",
   "type": "module",
   "bin": {
     "zen": "bin/zen.js"

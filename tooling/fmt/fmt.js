@@ -84,8 +84,17 @@ export class Fmt {
           hasLines &&
           (stmt.startLine ?? stmt.line) === prev.line;
 
+          const sameLine =
+          prev.semicolon &&
+          !this.isComment(prev) &&
+          hasLines &&
+          stmt.line === prev.line &&
+          !prevText.includes("\n") &&
+          !text.includes("\n");
+
         if (trailing) {
-          // `int x = 1 // note` stays on the same line
+          this.write(" ");
+        } else if (sameLine) {
           this.write(" ");
         } else {
           this.newline();
@@ -105,10 +114,10 @@ export class Fmt {
           if (blank) this.newline();
         }
       }
-
-      this.write(text);
+      const semi = stmt.semicolon && !this.isComment(stmt) ? ";" : "";
+      this.write(text + semi);
       prev = stmt;
-      prevText = text;
+      prevText = text + semi;
     }
   }
 
@@ -596,45 +605,6 @@ export class Fmt {
       this.visit(node.body);
     }
   }
-  /*
-  visitStruct(node) {
-    this.write("struct ");
-    this.write(node.name);
-    this.space();
-
-    if (!node.fields.length && !node.methods.length) {
-      this.write("{}");
-      return;
-    }
-
-    this.write("{");
-    this.indent();
-
-    for (const field of node.fields) {
-      this.newline();
-      if (field.isPrivate) this.write("private ");
-      this.write(this.formatType({ ...field, dimensions: [] }));
-      this.space();
-      this.write(field.name);
-      for (const dim of field.dimensions || []) {
-        this.write("[");
-        if (dim != null) this.visit(dim);
-        this.write("]");
-      }
-      if (field.value) { this.write(" = "); this.visit(field.value); }
-    }
-
-    for (const method of node.methods) {
-      this.newline();
-      this.visit(method);
-      this.newline();
-    }
-
-    this.dedent();
-    this.newline();
-    this.write("}");
-  }
-*/
 
   visitStruct(node) {
     this.write("struct ");
@@ -671,6 +641,7 @@ export class Fmt {
           this.write(" = ");
           this.visit(field.value);
         }
+        if (field.semicolon) this.write(";");
       }
     }
 

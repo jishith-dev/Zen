@@ -117,7 +117,7 @@ export class Tests {
       console.log("─".repeat(50));
       console.log("");
 
-      const child = spawn("zen", ["run", pkgTestPath], {
+      const child = spawn(process.execPath, [process.argv[1], "run", pkgTestPath], {
         stdio: "inherit",
         cwd: pkgDir,
       });
@@ -372,7 +372,7 @@ export (fourth)
       }
     }
 
-    const child = spawn("zen", ["run", tempFile], {
+    const child = spawn(process.execPath, [process.argv[1], "run", tempFile], {
       stdio: "inherit",
     });
 

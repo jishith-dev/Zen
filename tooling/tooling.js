@@ -6,6 +6,7 @@ import { performance } from "node:perf_hooks";
 import { ModuleFiles } from "../src/codegen/lib/moduleFiles.js";
 import readline from "readline";
 import crypto from "crypto";
+import { fetchRemoteSync, remoteModuleName } from "../src/codegen/lib/remote.js";
 
 export class Compiler {
   constructor(args, optFlag) {
@@ -255,9 +256,7 @@ export class Compiler {
 
   extractModuleName(input) {
     if (this.isURL(input)) {
-      const urlPath = new URL(input).pathname;
-      const base = path.basename(urlPath);
-      this.moduleName = base.replace(/\.zen$/, "") || "remote_module";
+      this.moduleName = remoteModuleName(input);
     } else {
       this.moduleName = path.basename(input, path.extname(input));
     }
@@ -327,11 +326,21 @@ export class Compiler {
       return;
     }
 
-    const file = this.args[1];
+    let file = this.args[1];
 
     if (!file) {
       console.error("error: missing input file");
       process.exit(1);
+    }
+
+    const entryUrl = this.isURL(file) ? file : null;
+    if (entryUrl) {
+      try {
+        file = fetchRemoteSync(entryUrl);
+      } catch (err) {
+        console.error(`error: Failed to fetch remote: ${err.message}`);
+        process.exit(1);
+      }
     }
 
     const linkIndex = this.args.indexOf("--link");
@@ -372,8 +381,9 @@ export class Compiler {
       }
     }
 
-    this.extractModuleName(file);
+    this.extractModuleName(entryUrl ?? file);
     this.setProjectRoot(file);
+    if (entryUrl && command === "build") this.PROJECT_ROOT = process.cwd();
 
     let packageNativeObjs = [];
 
@@ -625,8 +635,9 @@ export class Compiler {
       process.exit(1);
     }
 
-    this.moduleFiles.baseDir = this.PROJECT_ROOT;
+    this.moduleFiles.baseDir = entryUrl ? path.dirname(file) : this.PROJECT_ROOT;
     this.moduleFiles.projectRoot = this.PROJECT_ROOT;
+    this.moduleFiles.baseUrl = entryUrl;
     this.moduleFiles.startCompiling(file, this.source);
 
     const codegen = new CodeGen(ast, this.moduleFiles);
@@ -787,7 +798,11 @@ export class Compiler {
       linkArgs.push("-Wl,--as-needed");
     }
     linkArgs.push("-lcurl");
-    linkArgs.push("-lcrypto");
+if (this.isWindows) {
+  linkArgs.push("-Wl,-Bstatic,-lcrypto,-Bdynamic", "-lws2_32", "-lgdi32", "-lcrypt32");
+} else {
+  linkArgs.push("-lcrypto");
+}
 
     linkArgs.push("-o");
     linkArgs.push(outputExe);

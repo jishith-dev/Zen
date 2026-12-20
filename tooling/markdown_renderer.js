@@ -18,10 +18,10 @@ const ANSI = {
 const c = (color, text) => `${ANSI[color]}${text}${ANSI.reset}`;
 
 function renderInline(text) {
-  // Escape ANSI control sequences from README content.
+
   text = text.replace(/\x1b\[[0-9;]*m/g, "");
 
-  // Inline code: `code`
+
   const codeParts = [];
   text = text.replace(/`([^`]+)`/g, (_, code) => {
     codeParts.push(code);

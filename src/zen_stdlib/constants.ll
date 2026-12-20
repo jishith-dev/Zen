@@ -1,5 +1,3 @@
-; ModuleID = 'constants.ll'
-source_filename = "constants.ll"
 
 @PI = local_unnamed_addr constant double 0x400921FB54442D18
 @TAU = local_unnamed_addr constant double 0x401921FB54442D18

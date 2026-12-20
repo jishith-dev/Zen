@@ -44,6 +44,9 @@ LLC_VERSION_FULL=""
 LLC_MAJOR=""
 ORIG_PATH="$PATH"
 CURL_CFLAGS=()
+TOOL_DIR=""
+MSYS2_DIR=""
+NODE_MAJOR=24
 REQUIRED_DEPS=(git node pkg-config)
 missing=()
 missing_text=""
@@ -171,6 +174,100 @@ install_llvm_apt() {
   success "LLVM $ver installed and set as the default clang/llc/opt."
 }
 
+win_help() {
+  error "$1"
+  echo "" >&2
+  echo "Install it manually, then re-run this script:" >&2
+  echo "  Git for Windows : https://git-scm.com/download/win" >&2
+  echo "  Node.js (LTS)   : https://nodejs.org/en/download" >&2
+  echo "  MSYS2           : https://www.msys2.org  (then, in the 'MSYS2 UCRT64' terminal:" >&2
+  echo "                    pacman -S --needed mingw-w64-ucrt-x86_64-{clang,llvm,pkgconf,curl,openssl})" >&2
+  echo "  Or use WSL      : https://learn.microsoft.com/windows/wsl/install" >&2
+  exit 1
+}
+
+win_download() {
+  local url="$1" out="$2"
+  info "Downloading $url"
+  retry 3 curl -fL --silent --show-error -o "$out" "$url" \
+    || win_help "Download failed: $url (check your internet connection, proxy or antivirus)."
+}
+
+win_unzip() {
+  local zip="$1" dest="$2"
+  powershell.exe -NoProfile -Command \
+    "Expand-Archive -LiteralPath '$(cygpath -w "$zip")' -DestinationPath '$(cygpath -w "$dest")' -Force" \
+    || win_help "Could not extract $zip."
+}
+
+prepare_windows_env() {
+  local d
+  TOOL_DIR="${ZEN_TOOLCHAIN_DIR:-$HOME/.zen-toolchain}"
+  MSYS2_DIR="$TOOL_DIR/msys64"
+  for d in "$TOOL_DIR/node" "$MSYS2_DIR/ucrt64/bin" "/c/msys64/ucrt64/bin" "/c/Program Files/nodejs"; do
+    [ -d "$d" ] || continue
+    case ":$PATH:" in *":$d:"*) ;; *) export PATH="$d:$PATH" ;; esac
+  done
+  if [ -x "$MSYS2_DIR/ucrt64/bin/llc.exe" ]; then
+    LLVM_BIN_DIR="$MSYS2_DIR/ucrt64/bin"
+  elif [ -x "/c/msys64/ucrt64/bin/llc.exe" ]; then
+    LLVM_BIN_DIR="/c/msys64/ucrt64/bin"
+  fi
+}
+
+install_node_windows() {
+  local base="https://nodejs.org/dist/latest-v${NODE_MAJOR}.x" sums file tmp
+  info "Installing portable Node.js ${NODE_MAJOR}.x (no admin needed)..."
+  mkdir -p "$TOOL_DIR"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/zen-node-XXXXXX")"
+  win_download "$base/SHASUMS256.txt" "$tmp/SHASUMS256.txt"
+  sums="$(grep -E ' node-v[0-9.]+-win-x64\.zip$' "$tmp/SHASUMS256.txt" | head -n1 || true)"
+  [ -n "$sums" ] || win_help "Could not find a Windows Node.js ${NODE_MAJOR}.x build at $base."
+  file="${sums##* }"
+  win_download "$base/$file" "$tmp/$file"
+  (cd "$tmp" && printf '%s\n' "$sums" | sha256sum -c - >/dev/null) \
+    || win_help "Node.js checksum verification failed."
+  win_unzip "$tmp/$file" "$tmp/out"
+  rm -rf "$TOOL_DIR/node"
+  mv "$tmp/out/${file%.zip}" "$TOOL_DIR/node"
+  rm -rf "$tmp"
+}
+
+install_msys2_windows() {
+  local tmp sfx msys_bash
+  info "Installing portable MSYS2 toolchain (clang, llvm, curl, openssl) -- this takes a few minutes..."
+  mkdir -p "$TOOL_DIR"
+  if [ ! -x "$MSYS2_DIR/usr/bin/bash.exe" ]; then
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/zen-msys2-XXXXXX")"
+    sfx="$tmp/msys2-base.sfx.exe"
+    win_download "https://github.com/msys2/msys2-installer/releases/download/nightly-x86_64/msys2-base-x86_64-latest.sfx.exe" "$sfx"
+    "$sfx" -y -o"$(cygpath -w "$TOOL_DIR")" >/dev/null \
+      || win_help "Could not extract MSYS2 (antivirus may have blocked it)."
+    rm -rf "$tmp"
+  fi
+  msys_bash="$MSYS2_DIR/usr/bin/bash.exe"
+  [ -x "$msys_bash" ] || win_help "MSYS2 was not extracted to $MSYS2_DIR."
+  MSYSTEM=MSYS "$msys_bash" -lc "exit 0" >/dev/null 2>&1 || true
+  MSYSTEM=MSYS "$msys_bash" -lc "pacman -Syu --noconfirm" >/dev/null 2>&1 || true
+  MSYSTEM=MSYS "$msys_bash" -lc "pacman -Syu --noconfirm" >/dev/null 2>&1 || true
+  retry 3 env MSYSTEM=MSYS "$msys_bash" -lc \
+    "pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-llvm mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-curl mingw-w64-ucrt-x86_64-openssl" \
+    || win_help "pacman could not install the toolchain (see https://www.msys2.org for mirror problems)."
+}
+
+install_deps_windows() {
+  check_dep git || win_help "git was not found."
+  prepare_windows_env
+  if ! check_dep node; then
+    install_node_windows
+  fi
+  if ! check_dep llc || ! check_dep clang || ! check_dep pkg-config \
+     || ! pkg-config --exists libcurl libcrypto 2>/dev/null; then
+    install_msys2_windows
+  fi
+  prepare_windows_env
+}
+
 install_deps() {
   case "$TARGET_OS" in
     linux)
@@ -213,18 +310,7 @@ install_deps() {
         || die "brew install failed. Re-run this script to retry."
       ;;
     windows)
-      if check_dep choco; then
-        info "Using Chocolatey (best-effort)."
-        retry 2 choco install -y git nodejs llvm \
-          || warn "Chocolatey reported errors. Verify git/node/clang/llc manually before continuing."
-      elif check_dep winget; then
-        info "Using winget (best-effort)."
-        winget install --id Git.Git -e --silent || warn "winget could not install Git; install it manually."
-        winget install --id OpenJS.NodeJS -e --silent || warn "winget could not install Node.js; install it manually."
-        winget install --id LLVM.LLVM -e --silent || warn "winget could not install LLVM; install it manually."
-      else
-        die "No supported package manager found (choco/winget). Install git, Node.js, LLVM $MIN_LLVM_MAJOR+ and libcurl dev headers manually, or use WSL."
-      fi
+      install_deps_windows
       ;;
   esac
 }
@@ -254,6 +340,10 @@ collect_missing() {
   for dep in "${REQUIRED_DEPS[@]}" clang llc; do
     check_dep "$dep" || missing+=("$dep")
   done
+  if [ "$TARGET_OS" = "windows" ] && check_dep pkg-config \
+     && ! pkg-config --exists libcurl libcrypto 2>/dev/null; then
+    missing+=("libcurl/openssl")
+  fi
   missing_text=""
   if [ "${#missing[@]}" -gt 0 ]; then
     missing_text="$(IFS=' '; echo "${missing[*]}")"
@@ -294,7 +384,7 @@ detect_rc_file() {
 
 clone_ref() {
   rm -rf "$TMP_CLONE_DIR"
-  git -c advice.detachedHead=false clone --quiet --branch "$REF" --depth 1 "$REPO" "$TMP_CLONE_DIR" 2>>"$LOG_FILE"
+  git -c advice.detachedHead=false -c core.autocrlf=false clone --quiet --branch "$REF" --depth 1 "$REPO" "$TMP_CLONE_DIR" 2>>"$LOG_FILE"
 }
 
 main() {
@@ -334,9 +424,8 @@ main() {
   [ "$TARGET_OS" != "unknown" ] || die "Unsupported operating system: $(uname -s)"
 
   if [ "$TARGET_OS" = "windows" ]; then
-    warn "Running on native Windows. Dependency installation is best-effort (choco/winget)."
-    warn "Required: git, Node.js, LLVM $MIN_LLVM_MAJOR+ (clang, llc on PATH), pkg-config, libcurl dev headers."
-    warn "For a fully automatic install, use WSL instead."
+    info "Windows: missing tools are installed into ~/.zen-toolchain (no admin needed)."
+    prepare_windows_env
   fi
 
   if [ -z "$CUSTOM_PREFIX" ] && [ "$TARGET_OS" = "android" ] && [ -n "${PREFIX:-}" ]; then
@@ -506,6 +595,11 @@ main() {
   compile_c "$rt/httpRuntime.c"   "$rt/httpRuntime.o"
   compile_c "$rt/curlRuntime.c"   "$rt/curlRuntime.o" ${CURL_CFLAGS[@]+"${CURL_CFLAGS[@]}"}
   compile_c "$rt/tcp.c"           "$rt/tcp.o"         ${CURL_CFLAGS[@]+"${CURL_CFLAGS[@]}"}
+  local arc_obj=()
+  if [ -f "$rt/zenArc.c" ]; then
+    compile_c "$rt/zenArc.c"      "$rt/zenArc.o"
+    arc_obj=("$rt/zenArc.o")
+  fi
 
   info "Packing runtime archive..."
   local ar_bin
@@ -521,6 +615,7 @@ main() {
     "$rt/httpRuntime.o" \
     "$rt/curlRuntime.o" \
     "$rt/tcp.o" \
+    ${arc_obj[@]+"${arc_obj[@]}"} \
     || die "Failed to create libzenrt.a"
 
   info "Verifying build artifacts..."
@@ -573,8 +668,29 @@ main() {
   fi
   mkdir -p "$bin_dir" || die "Could not create $bin_dir. Use --prefix with a writable directory."
 
-  ln -sf "$INSTALL_DIR/bin/zen.js" "$bin_dir/zen" || die "Could not create symlink in $bin_dir. Use --prefix with a writable directory."
-  info "Linked zen -> $INSTALL_DIR/bin/zen.js in $bin_dir"
+  if [ "$TARGET_OS" = "windows" ]; then
+    local node_exe node_dir
+    node_exe="$(command -v node)"
+    node_dir="$(dirname "$node_exe")"
+    rm -f "$bin_dir/zen"
+    printf '#!/bin/sh\nexport PATH="%s:%s:$PATH"\nexec "%s" "%s" "$@"\n' \
+      "$LLVM_BIN_DIR" "$node_dir" "$node_exe" "$INSTALL_DIR/bin/zen.js" > "$bin_dir/zen" \
+      || die "Could not write $bin_dir/zen"
+    chmod +x "$bin_dir/zen"
+    printf '@echo off\r\nsetlocal\r\nset "PATH=%s;%s;%%PATH%%"\r\n"%s" "%s" %%*\r\n' \
+      "$(cygpath -w "$LLVM_BIN_DIR")" "$(cygpath -w "$node_dir")" \
+      "$(cygpath -w "$node_exe")" "$(cygpath -w "$INSTALL_DIR/bin/zen.js")" > "$bin_dir/zen.cmd" \
+      || die "Could not write $bin_dir/zen.cmd"
+    if [ "$EDIT_RC" -eq 1 ]; then
+      ZEN_BIN_WIN="$(cygpath -w "$bin_dir")" powershell.exe -NoProfile -Command \
+        '$d=$env:ZEN_BIN_WIN; $p=[Environment]::GetEnvironmentVariable("Path","User"); if (($p -split ";") -notcontains $d) { [Environment]::SetEnvironmentVariable("Path", "$p;$d", "User") }' \
+        || warn "Could not update the Windows PATH. Add $(cygpath -w "$bin_dir") to your user PATH manually."
+    fi
+    info "Created zen and zen.cmd in $bin_dir (works in Git Bash, CMD and PowerShell)"
+  else
+    ln -sf "$INSTALL_DIR/bin/zen.js" "$bin_dir/zen" || die "Could not create symlink in $bin_dir. Use --prefix with a writable directory."
+    info "Linked zen -> $INSTALL_DIR/bin/zen.js in $bin_dir"
+  fi
 
   if [ -n "$BACKUP_DIR" ]; then
     rm -rf "$BACKUP_DIR" || true
@@ -587,7 +703,7 @@ main() {
     *":$bin_dir:"*) ;;
     *) path_add="$bin_dir" ;;
   esac
-  if [ -n "$LLVM_BIN_DIR" ]; then
+  if [ -n "$LLVM_BIN_DIR" ] && [ "$TARGET_OS" != "windows" ]; then
     case ":$ORIG_PATH:" in
       *":$LLVM_BIN_DIR:"*) ;;
       *) path_add="${path_add:+$path_add:}$LLVM_BIN_DIR" ;;

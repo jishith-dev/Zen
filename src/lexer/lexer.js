@@ -140,7 +140,7 @@ export class Lexer {
         continue;
       }
 
-      // synmbols
+      // symbols
 
       if (this.currentChar === ":") {
         this.addToken(TokenTypes.COLON, ":");
@@ -160,6 +160,12 @@ export class Lexer {
 
       if (this.currentChar === ".") {
         this.addToken(TokenTypes.DOT, ".");
+        this.advance();
+        continue;
+      }
+
+      if (this.currentChar === ";") {
+        this.addToken(TokenTypes.SEMICOLON, ";");
         this.advance();
         continue;
       }
@@ -250,8 +256,6 @@ export class Lexer {
         }
       }
 
-      // force '>' to close one generic level at a time instead of greedily
-      // matching '>>' / '>>=' as a single operator
       if (this.currentChar === ">" && this.angleDepth > 0) {
         this.addToken("COMPARISON", ">");
         this.angleDepth--;
@@ -517,7 +521,7 @@ export class Lexer {
       const savedChar = this.currentChar;
 
       let expStr = this.currentChar;
-      this.advance(); // consume 'e' / 'E'
+      this.advance(); // consume 'e' or'E'
 
       if (this.currentChar === "+" || this.currentChar === "-") {
         expStr += this.currentChar;
@@ -533,7 +537,7 @@ export class Lexer {
         result += expStr;
         hasDot = true;
       } else {
-        // not a real exponent (e.g. 'e' starts an identifier) — back out
+        
         this.pos = savedPos;
         this.line = savedLine;
         this.column = savedColumn;

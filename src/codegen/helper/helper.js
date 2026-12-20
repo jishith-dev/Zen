@@ -1039,7 +1039,77 @@ releaseTempStructArgs(args, local) {
       const v = this.newTemp();
       this.emit(`${v} = load ptr, ptr ${fp}`);
       this.emit(`call void @zen_retain(ptr ${v})`);
-    }, undefined, true);
+    }, undefined, true, true);
+  }
+
+    structDestroyFn(type) {
+    if (!this.hasStruct(type) || this.getStruct(type).isBuiltin) return null;
+    if (!this._destroyFns) this._destroyFns = new Map();
+    if (this._destroyFns.has(type)) return this._destroyFns.get(type);
+    this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+    const body = [];
+    let n = 0;
+    this.forEachStringField("%p", type, (fp) => {
+      n++;
+      const v = this.newTemp();
+      body.push(`${v} = load ptr, ptr ${fp}`);
+      body.push(`call void @zen_release(ptr ${v})`);
+    }, (l) => body.push(l), true, true);
+    const fn = n ? `@_zen_destroy_${type}` : null;
+    this._destroyFns.set(type, fn);
+        if (fn) {
+      const key = `destroy_${type}`;
+      if (!this.builtins.has(key)) {
+        this.builtins.set(key, true);
+        
+        this.globals.push(
+          `define void ${fn}(ptr %p) {\nentry:\n  ${body.join("\n  ")}\n  ret void\n}`,
+        );
+      }
+    }
+    return fn;
+  }
+
+    structRetainFn(type) {
+    if (!this.hasStruct(type) || this.getStruct(type).isBuiltin) return null;
+    if (!this._retainFns) this._retainFns = new Map();
+    if (this._retainFns.has(type)) return this._retainFns.get(type);
+    this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+    const body = [];
+    let n = 0;
+    this.forEachStringField("%p", type, (fp) => {
+      n++;
+      const v = this.newTemp();
+      body.push(`${v} = load ptr, ptr ${fp}`);
+      body.push(`call void @zen_retain(ptr ${v})`);
+    }, (l) => body.push(l), true, true);
+    const fn = n ? `@_zen_retain_${type}` : null;
+    this._retainFns.set(type, fn);
+    if (fn) {
+      const key = `retain_${type}`;
+      if (!this.builtins.has(key)) {
+        this.builtins.set(key, true);
+        this.globals.push(
+          `define void ${fn}(ptr %p) {\nentry:\n  ${body.join("\n  ")}\n  ret void\n}`,
+        );
+      }
+    }
+    return fn;
+    }
+
+  emitListMeta(listPtr, depth, deepestType) {
+    this.declareOneTime("zen_list_set_meta", "declare void @_zen_list_set_meta(ptr, i32, i32)");
+    this.emit(`call void @_zen_list_set_meta(ptr ${listPtr}, i32 ${depth}, i32 ${this.getListTypeCode(deepestType)})`);
+    const d = this.structDestroyFn(deepestType);
+    if (d) {
+      this.declareOneTime("zen_list_set_elem_destroy", "declare void @_zen_list_set_elem_destroy(ptr, ptr)");
+      this.emit(`call void @_zen_list_set_elem_destroy(ptr ${listPtr}, ptr ${d})`);
+    }
+    const r = this.structRetainFn(deepestType);
+    if (r) {
+      this.declareOneTime("zen_list_set_elem_retain", "declare void @_zen_list_set_elem_retain(ptr, ptr)");
+      this.emit(`call void @_zen_list_set_elem_retain(ptr ${listPtr}, ptr ${r})`);
+    }
   }
 
   releaseTopScope() {
@@ -3202,6 +3272,8 @@ entry:
               this.retainPtr(hv);
             }
             this.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`);} else {
+            // list gets its own reference to the struct's strings/lists/handles
+            if (!arg.isTemp) this.retainStructFields(arg.ptr, arg.type);
             this.emit(
               `call void @_zen_list_push(ptr ${listPtr}, ptr ${arg.ptr})`,
             );
@@ -3289,11 +3361,16 @@ entry:
 
         // STRUCT — out ptr IS the struct ptr (heap/caller-allocated, no extra alloca needed)
         if (isStruct) {
+          /*
           this.declareOneTime("malloc", "declare ptr @malloc(i64)");
           const size = this.sizeOf(type);
           const out = this.newTemp();
           this.emit(`${out} = call ptr @malloc(i64 ${size})`);
+*/
 
+          const out = this.newTemp();
+          this.emitAlloca(out, `%${type}`);
+          
           this.emit(`call void @_zen_list_pop(ptr ${listPtr}, ptr ${out})`);
 
           return {
@@ -3302,6 +3379,7 @@ entry:
             llvmType: "ptr",
             local: [],
             global: [],
+            isTemp: true,
             isStruct: true,
             isListAccess: true,
             needsLoad: false,
@@ -4134,9 +4212,12 @@ return {
       "zen_list_set_meta",
       "declare void @_zen_list_set_meta(ptr, i32, i32)",
     );
+    /*
     this.emit(
       `call void @_zen_list_set_meta(ptr ${listPtr}, i32 ${this.getListDepth(elementGeneric)}, i32 ${this.getListTypeCode(this.getDeepestGeneric(elementGeneric))})`,
-    );
+    );*/
+
+    this.emitListMeta(listPtr, this.getListDepth(elementGeneric), this.getDeepestGeneric(elementGeneric));
 
     const pushPtrValue = (valuePtr) => {
       const tmp = this.newTemp();
@@ -5219,7 +5300,7 @@ return {
   getTargetInfo() {
     if (this.stdlibMode) return null;
     try {
-      const ir = execSync("clang -emit-llvm -S -x c /dev/null -o -").toString();
+      const ir = execSync("clang -emit-llvm -S -x c - -o -", { input: "" }).toString();
 
       return {
         triple: ir.match(/target triple = "([^"]+)"/)?.[1] || false,

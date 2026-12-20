@@ -311,6 +311,7 @@ const TokenTypes = {
   EXPORT: "EXPORT",
   STRUCT: "STRUCT",
   FROM: "FROM",
+  SEMICOLON: "SEMICOLON",
   QUESTION: "QUESTION",
   TYPE: "TYPE",
   ELLIPSIS: "ELLIPSIS",
@@ -1311,6 +1312,12 @@ const BUILTIN_STRUCT_METHODS = {
       returnType: "void",
       args: ["int"],
       llvmName: "_zen_ptr_storeInt",
+    },
+
+    free: {
+      returnType: "void",
+      args: [],
+      llvmName: "_zen_ptr_free"
     },
 
     loadInt: {

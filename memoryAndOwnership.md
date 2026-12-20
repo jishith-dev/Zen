@@ -34,6 +34,7 @@
 19. [Testing requirements](#19-testing-requirements)
 20. [Migration from v3](#20-migration-from-v3)
 21. [Design principles](#21-design-principles)
+22. [Implementation status](#22-implementation-status)
 
 ---
 
@@ -355,6 +356,12 @@ b.name = "Other"       // rebinds b.name only; a.name is still "Zen"
 b.tags.push("fast")    // visible through a.tags as well
 ```
 
+### 10.1.1 Storing a struct in a collection
+
+Storing a struct into a collection (`push`, `insert`, `set`, `list[i] = value`) copies the struct into the element slot and **retains every reference field**, exactly like any other struct copy. If the source is a temporary, its references are moved in and no retain is emitted.
+
+`set` and `list[i] = value` retain the new fields first, then release the reference fields of the element being replaced, then overwrite the slot. The order makes `list[i] = list[i]` safe.
+
 ### 10.2 Destruction
 
 When a struct variable's lifetime ends, each reference field is released. The compiler generates this automatically. Packages do not write destructors for plain data.
@@ -384,6 +391,16 @@ row.push("a")
 
 groups.push(row) // row is now referenced by the variable and by groups (count 2)
 ```
+
+### 11.0 Struct elements
+
+For `List<Struct>`, the element's owned references are the struct's reference fields.
+
+- `push`, `insert`, `set`, `list[i] = value`: retain the fields of the stored copy (section 10.1.1).
+- `pop`, `remove`: the fields' references move out to the caller as a temporary. A moved-out struct must not be retained again by its destination.
+- `clear`, `remove` and destruction of the list: release the fields of each removed element.
+
+The compiler generates one destroy function per struct that has reference fields (`_zen_destroy_<Struct>`) and attaches it to every list whose element type is that struct, at the point the list is created. The list runtime calls it once per element.
 
 ### 11.1 Aliasing
 
@@ -456,11 +473,11 @@ b.set("peer", a) // b holds a: a cycle
 
 (The `set` call is illustrative.)
 
-Zen v4.0 policy:
+Zen v4 policy:
 
 - Cycles are **unsupported**. Objects in a cycle are never reclaimed, which is a leak and nothing worse.
 - Programs built from strings, lists, maps, and JSON documents do not form cycles in practice. Cycles require a container to be stored inside itself or inside something it contains.
-- Weak references may be added in a later version as the way to break cycles. They are out of scope for v4.0.
+- Weak references may be added in a later version as the way to break cycles. They are out of scope for v4
 
 ---
 
@@ -502,6 +519,7 @@ Every heap type (`string`, `List`, each built-in) provides one destroy function.
 
 - `string`: frees its buffer.
 - `List`: releases each element, then frees its buffer.
+- `List<Struct>`: calls the struct's generated destroy function on each element (releasing its reference fields), then frees its buffer.
 - `Map`, `Json`, and other built-ins: release owned keys, values, and children, then free their buffers.
 
 ### 17.6 Debug and instrumentation
@@ -511,6 +529,12 @@ Debug builds should provide:
 - underflow and double-release detection;
 - a live-allocation counter, so tests can assert that every allocation was released;
 - a leak report at exit that lists any allocations still alive.
+
+### 17.7 Allocation cache
+
+A runtime may keep a per-thread cache of freed small blocks (currently up to 64 bytes) and reuse them. This is an optimization only and must not change any rule in this document.
+
+A cache hides use after free, because a freed block is reused immediately instead of being returned to the system allocator. Builds made with a memory sanitizer (for example AddressSanitizer) must bypass the cache so that every freed block reaches `free`.
 
 ---
 
@@ -607,6 +631,13 @@ Run each test at several loop sizes. Growth that scales with the count is a leak
 - underflow and double-release detection (debug build);
 - cyclic references leak and nothing worse.
 
+### 19.3 Test methods
+
+- **Differential tests.** Run the same program under a trusted reference and the new build and compare output. Allocate and free short strings (churn) between creating an object and using it, so a dangling reference is overwritten and shows up as wrong output.
+- **Leak growth tests.** Run the operation in a loop at two sizes and compare the memory growth reported by `os.processMemory()`. Growth that scales with the loop count is a leak. Page-sized noise (multiples of 4096 bytes) that does not scale is not.
+- **Sanitizer runs** (section 17.7) for use after free and double free.
+- **Regression tests for every ownership path:** struct push, `list[i] = struct`, struct `pop`, struct assignment, returning a struct field or list element, list aliasing, and handle aliasing.
+
 ---
 
 ## 20. Migration from v3
@@ -637,4 +668,31 @@ The migration guide shipped with v4 should show each of these with before and af
 
 ---
 
-*Zen Programming Language: Memory and Ownership Specification, v4.0.0*
+## 22. Implementation status
+
+This section tracks the compiler and runtime against this specification. It is expected to shrink as items are closed.
+
+### Verified
+
+Checked with differential tests (with allocation churn) and, where noted, leak growth tests:
+
+- struct pushed into a list from a variable and from JSON fields;
+- `List<Struct>` returned from a method;
+- `list[i] = struct` (leak checked);
+- struct `pop`, including a discarded result (leak checked);
+- struct assignment, and struct return of a local or a list element;
+- list aliasing and JSON handle aliasing;
+- `break` and `continue` out of nested loops with struct and string locals (leak checked);
+- `flat` on `List<List<Struct>>` (output checked, see below).
+
+### Open items
+
+- `flat`, slice and list copy of struct lists copy element bytes without retaining fields (violates section 11). The `flat` output test passes, but it does not prove the references are owned. A fix is designed (a generated per-struct retain function attached to each list next to the destroy function) and is not yet applied.
+- A discarded `pop()` of a nested list probably leaks the popped list. A discarded struct `pop()` is handled.
+- Retain of arguments passed to a `thread fn` (section 15) is not yet tested.
+- The compiler emits `_zen_string_free` for temporary key strings. Confirm it follows section 14.5 or replace it with `zen_release`.
+- Reference cycles are unsupported by design (section 16) and are not tested for.
+
+---
+
+*Zen Programming Language: Memory and Ownership Specification, v4.0.0-beta*

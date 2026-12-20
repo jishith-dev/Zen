@@ -1829,6 +1829,12 @@ const BUILTIN_INFO = {
           parameters: [{ name: "value", type: "int" }],
           returnType: "void",
         },
+        free: {
+          description:
+            "Frees the native memory this pointer owns. Ptr is not reference counted, so call it exactly once when you are done. Using the pointer afterwards is a use-after-free.",
+          parameters: [],
+          returnType: "void",
+        },
         loadInt: {
           description: "Reads an int at the pointer.",
           parameters: [],

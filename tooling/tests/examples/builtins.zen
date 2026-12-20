@@ -311,8 +311,6 @@ screen(m.has("count"))
 debug.pretty(m.keys())
 debug.pretty(m)
 
-j.free()
-
 // map literal
 
 Map details = {

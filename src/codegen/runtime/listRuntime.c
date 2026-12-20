@@ -28,6 +28,8 @@ typedef struct {
 
   int depth;
   int deepestType;
+  void (*elem_destroy)(void *);
+  void (*elem_retain)(void *);
 } ZenList;
 
 #define ZEN_LIST_STRING 4
@@ -35,8 +37,10 @@ typedef struct {
 
 static void _zen_list_free_child(ZenList *child) { zen_release(child); }
 static void _zen_list_free_leaf(ZenList *list, int index) {
-    if (list->deepestType == ZEN_LIST_STRING || list->deepestType == 6)
+  if (list->deepestType == ZEN_LIST_STRING || list->deepestType == 6)
     zen_release(((void **)list->data)[index]);
+  else if (list->elem_destroy)
+    list->elem_destroy((char *)list->data + (size_t)index * list->element_size);
 }
 
 ZenList *_zen_list_new(size_t element_size) {
@@ -55,7 +59,9 @@ ZenList *_zen_list_new(size_t element_size) {
   list->element_size = element_size;
   list->depth = 1;
   list->deepestType = 0;
-
+  list->elem_destroy = NULL;
+  list->elem_retain = NULL;
+  
   return list;
 }
 
@@ -556,6 +562,9 @@ void _zen_list_set_meta(ZenList *list, int depth, int deepestType) {
   list->depth = depth;
   list->deepestType = deepestType;
 }
+
+void _zen_list_set_elem_destroy(ZenList *list, void (*fn)(void *)) { list->elem_destroy = fn; }
+void _zen_list_set_elem_retain(ZenList *list, void (*fn)(void *)) { list->elem_retain = fn; }
 
 // crypto
 
@@ -1489,7 +1498,9 @@ static void _zen_list_flat_into(ZenList *out, ZenList *list, int depth, int isSt
       char *copy = s ? zen_string_new(s) : NULL;
       _zen_list_push(out, &copy);
     } else {
-      _zen_list_push(out, (char *)list->data + (size_t)i * list->element_size);
+      void *el = (char *)list->data + (size_t)i * list->element_size;
+      if (list->elem_retain) list->elem_retain(el);
+      _zen_list_push(out, el);
     }
   }
 }
@@ -1499,6 +1510,7 @@ ZenList *_zen_list_flat(ZenList *list, int64_t elemSize, int depth, int isString
 
   out->depth = 1;
   out->deepestType = isString ? ZEN_LIST_STRING : (list ? list->deepestType : 0);
+ if (list) { out->elem_destroy = list->elem_destroy; out->elem_retain = list->elem_retain; }
 
   _zen_list_flat_into(out, list, depth, isString);
 

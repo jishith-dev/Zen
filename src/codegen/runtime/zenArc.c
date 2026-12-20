@@ -10,7 +10,8 @@
 /* header sits right before the payload; 16 bytes keeps the payload aligned */
 typedef struct {
   _Alignas(16) atomic_uint ref_count;
-  uint32_t type;
+  uint16_t type;
+  uint16_t small;
 } ZenHeader;
 
 _Static_assert(sizeof(ZenHeader) == 16, "ZenHeader must be 16 bytes");
@@ -18,6 +19,12 @@ _Static_assert(sizeof(ZenHeader) == 16, "ZenHeader must be 16 bytes");
 static ZenDestroyFn zen_destroy_table[ZEN_MAX_TYPES];
 
 #define HEADER_OF(obj) ((ZenHeader *)((char *)(obj) - sizeof(ZenHeader)))
+
+#define ZEN_SMALL_BLOCK 64
+#define ZEN_CACHE_MAX 256
+
+static _Thread_local void *zen_cache[ZEN_CACHE_MAX];
+static _Thread_local int zen_cache_n;
 
 #ifdef ZEN_DEBUG
 static atomic_long zen_live_total;
@@ -53,12 +60,18 @@ void *zen_alloc(size_t size, uint32_t type) {
   if (type >= ZEN_MAX_TYPES)
     zen_arc_fatal("Invalid heap object type");
 
-  ZenHeader *h = (ZenHeader *)malloc(sizeof(ZenHeader) + size);
+  size_t total = sizeof(ZenHeader) + size;
+  ZenHeader *h;
+  if (total <= ZEN_SMALL_BLOCK)
+    h = zen_cache_n > 0 ? (ZenHeader *)zen_cache[--zen_cache_n] : (ZenHeader *)malloc(ZEN_SMALL_BLOCK);
+  else
+    h = (ZenHeader *)malloc(total);
   if (h == NULL)
     zen_arc_fatal("Out of memory");
 
   atomic_init(&h->ref_count, 1);
   h->type = type;
+  h->small = (total <= ZEN_SMALL_BLOCK);
 
 #ifdef ZEN_DEBUG
   if (!atomic_flag_test_and_set(&zen_report_registered))
@@ -104,7 +117,10 @@ void zen_release(void *object) {
     atomic_fetch_sub(&zen_live_by_type[h->type], 1);
 #endif
 
-    free(h);
+    if (h->small && zen_cache_n < ZEN_CACHE_MAX)
+      zen_cache[zen_cache_n++] = h;
+    else
+      free(h);
   }
 }
 

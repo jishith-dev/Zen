@@ -2,7 +2,6 @@ import { BUILTIN_MAP, KEYWORDS, LLVM_TYPES_MAP } from "../src/config/config.js";
 
 const RESET = "\x1b[0m";
 
-// Zen / VS Code-inspired palette
 const KEYWORD = "\x1b[38;5;204m"; // Pink
 const BUILTIN = "\x1b[38;5;117m"; // Light blue
 const TYPE = "\x1b[38;5;81m"; // Cyan

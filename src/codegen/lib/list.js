@@ -155,9 +155,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
           `${childList} = call ptr @_zen_list_new(i64 ${innerSize})`,
         );
 
-        this.IRB.emit(
-          `call void @_zen_list_set_meta(ptr ${childList}, i32 ${innerDepth}, i32 ${this.IRB.getListTypeCode(innerDeepest)})`,
-        );
+        this.IRB.emitListMeta(childList, innerDepth, innerDeepest);
 
         // PUSH CHILD ELEMENTS
 
@@ -220,6 +218,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
 
         const tmp = this.IRB.newTemp();
         this.IRB.emitAlloca(tmp, `%${expr.type}`);
+        if (!expr.isTemp) this.IRB.retainStructFields(tmp, expr.type);
         this.IRB.emit(
           `call void @llvm.memcpy.p0.p0.i64(ptr ${tmp}, ptr ${expr.ptr}, i64 ${structSize}, i1 false)`,
         );
@@ -323,9 +322,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
         "zen_list_set_meta",
         "declare void @_zen_list_set_meta(ptr, i32, i32)",
       );
-      this.IRB.emit(
-        `call void @_zen_list_set_meta(ptr ${listTemp}, i32 ${depth}, i32 ${this.IRB.getListTypeCode(deepestType)})`,
-      );
+      this.IRB.emitListMeta(listTemp, depth, deepestType);
 
       rootList = listTemp;
 

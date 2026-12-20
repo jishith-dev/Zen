@@ -14,9 +14,25 @@ export class Parser {
     this.IRB = IRB;
     this.IRB.source = source;
     this.options = options;
+    this.tokens = tokens.map((t) =>
+      t.type === "SEMICOLON" ? { ...t, type: "NEWLINE", semi: true } : t,
+    );
   }
 
   // HELPERS
+
+  consumeSemicolon() {
+    let i = this.pos;
+    while (i > 0 && this.tokens[i - 1]?.type === "NEWLINE") i--;
+    for (; this.tokens[i]?.type === "NEWLINE"; i++) {
+      const t = this.tokens[i];
+      if (t.semi && !t.claimed) {
+        t.claimed = true;
+        return true;
+      }
+    }
+    return false;
+  }
 
   lineAndColumn() {
     return {
@@ -136,6 +152,7 @@ export class Parser {
     if (stmt && start) {
       stmt.line = start.line;
       stmt.column = start.column;
+      if (this.consumeSemicolon()) stmt.semicolon = true;
     }
 
     return stmt;
@@ -689,7 +706,9 @@ export class Parser {
         value,
       });
 
+      if (this.consumeSemicolon()) field.semicolon = true;
       fields.push(field);
+      
       members.push({ kind: "field", node: field });
 
       if (this.match("NEWLINE")) this.advance();
@@ -942,6 +961,8 @@ export class Parser {
     }
 
     // EXPECT WHILE
+    
+    this.skipNewlines();
 
     this.expectKeyword("while");
 
@@ -1327,9 +1348,7 @@ export class Parser {
       const iterable = this.parseExpression();
       this.expect("RIGHT_PARENTHESIS");
 
-      const body = this.match("BLOCK_START")
-        ? this.parseBlock()
-        : this.parseStatement();
+      const body = this.parseBody();
 
       return this.node({
         type: ParserTypes.LOOP_OF,
@@ -1353,9 +1372,7 @@ export class Parser {
 
     this.expect("RIGHT_PARENTHESIS");
 
-    const body = this.match("BLOCK_START")
-      ? this.parseBlock()
-      : this.parseStatement();
+    const body = this.parseBody();
 
     return this.node({
       type: ParserTypes.LOOP,
@@ -1373,9 +1390,7 @@ export class Parser {
     const ifCondition = this.parseExpression();
     this.expect("RIGHT_PARENTHESIS");
 
-    const ifBody = this.match("BLOCK_START")
-      ? this.parseBlock()
-      : this.parseStatement();
+    const ifBody = this.parseBody();
 
     const elseIf = [];
     let elseBody = null;
@@ -1394,9 +1409,7 @@ export class Parser {
         const condition = this.parseExpression();
         this.expect("RIGHT_PARENTHESIS");
 
-        const body = this.match("BLOCK_START")
-          ? this.parseBlock()
-          : this.parseStatement();
+        const body = this.parseBody();
 
         elseIf.push({
           condition,
@@ -1404,9 +1417,7 @@ export class Parser {
         });
       } else {
         // final else
-        elseBody = this.match("BLOCK_START")
-          ? this.parseBlock()
-          : this.parseStatement();
+        elseBody = this.parseBody();
         break;
       }
 
@@ -1423,6 +1434,17 @@ export class Parser {
       else: elseBody ? { body: elseBody } : null,
     });
   }
+
+    parseBody() {
+    this.skipNewlines();
+    if (this.match("BLOCK_START")) return this.parseBlock();
+    const stmt = this.parseStatement();
+    return this.node({
+      type: ParserTypes.BLOCK,
+      body: [stmt],
+      implicit: true,
+    });
+    }
 
   parseBlock() {
     const open = this.expect("BLOCK_START");

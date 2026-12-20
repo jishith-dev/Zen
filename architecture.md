@@ -2,8 +2,8 @@
 
 Zen is a statically-typed, ahead-of-time compiled programming language. The compiler is written in Node.js and emits LLVM IR. The runtime is written in C and linked into every compiled program.
 
-**Current stable version:** 3.1.1
-**Supported platforms:** Linux and macOS. Windows support is in progress.
+**Current stable version:** 4.0.0-beta
+**Supported platforms:** Linux, macOS, Android (Termux) and Windows. On Windows, `zen` runs in CMD, PowerShell and Git Bash; the installer needs Git Bash or PowerShell.
 
 ## About this document
 
@@ -17,10 +17,10 @@ It is not a language tutorial. For the language itself, see the README, or run `
 2. Repository layout
 3. Type inference
 4. Value model
-6. Adding to the language
-7. Testing and debugging
-8. Internal toggles
-9. Summary
+5. Adding to the language
+6. Testing and debugging
+7. Internal toggles
+8. Summary
 
 ## Compilation pipeline
 
@@ -63,15 +63,17 @@ The compiler accepts a single `.zen` file, a project directory with a `zen.json`
 | Your program | `build/<name>.o` |
 | Imported modules | each module's `.ll`, compiled with `llc` |
 | Standard library | `src/zen_stdlib/constants` and `zen_stdlib_opt` |
-| C runtime | `src/codegen/runtime/`: `runtime`, `listRuntime`, `mapRuntime`, `curlRuntime`, `httpRuntime`, `jsonRuntime`, `tcp` |
+| C runtime | `src/codegen/runtime/`: `runtime` (`w_runtime` on Windows), `listRuntime`, `mapRuntime`, `curlRuntime`, `httpRuntime`, `jsonRuntime`, `tcp`, `zenArc` |
 | Native code | `.c` or `.o` files from `zen.json` `native`, plus `--link` |
-| Libraries | `-lm`, `-lcurl`, `-lcrypto`, plus extra `--flags` |
+| Libraries | `-lm`, `-lcurl`, `-lcrypto` (static on Windows, plus `-lws2_32 -lgdi32 -lcrypt32`), plus extra `--flags` |
 
 Runtime and stdlib parts use a prebuilt `.o` if one exists next to the source, and are compiled from `.c` or `.ll` otherwise. Native `.c` files are compiled with `clang` into `build/`.
 
 ### Requirements
 
 LLVM tools (`opt`, `llc`), `clang`, and libcurl and OpenSSL development libraries must be installed. On Termux the linker adds an rpath from `$PREFIX/lib`.
+
+On Windows, run everything from Git Bash, CMD or PowerShell. The installer sets up Node.js, clang/LLVM, libcurl and OpenSSL in `~/.zen-toolchain` (portable MSYS2 UCRT64). `zen` and `zen.cmd` put that toolchain on PATH, so you don't need to. The runtime uses `w_runtime.c`, and executables are built as `build/<name>.exe`.
 
 ## Repository layout
 

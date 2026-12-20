@@ -272,7 +272,16 @@ export class Variable {
         this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
         this.IRB.emit(`call void @zen_release(ptr ${valExpr.ptr})`);
             }
-      
+            if (
+        !valExpr?.isUserMethod &&
+        valExpr?.isTemp &&
+        valExpr.isStruct &&
+        !valExpr.isList &&
+        this.IRB.hasStruct(valExpr.type) &&
+        !this.IRB.getStruct(valExpr.type).isBuiltin
+      ) {
+        this.IRB.releaseStructFields(valExpr.ptr, valExpr.type);
+      }
       return;
     }
 
@@ -370,6 +379,8 @@ export class Variable {
             "llvm.memcpy.p0.p0.i64",
             "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
           );
+        if (!valExpr.isTemp) this.IRB.retainStructFields(valExpr.ptr, valExpr.type);
+        this.IRB.releaseStructFields(expr.raw, valExpr.type);
 
           this.IRB.emit(
             `call void @llvm.memcpy.p0.p0.i64(ptr ${expr.raw}, ptr ${valExpr.ptr}, i64 ${struct.byteSize}, i1 false)`,

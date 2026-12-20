@@ -766,3 +766,64 @@ before zen saw them. Use `dir` and `dir -r` instead.
 
 - Clarified List memory management and element ownership
 - Clarified manual memory management rules, including restrictions on freeing indexed expressions and returned values
+
+---
+
+# v4.0.0-beta
+
+> ⚠️ **Breaking Release**
+>
+> - `extern fn` signatures no longer name parameters
+> - `--h` and `--v` are now `-h` and `-v`, and the `help` command is removed
+
+---
+
+## Language
+
+- Migrated the manual memory model to reference counting
+- Changed the `extern fn` signature: parameters are written as types only, and a missing return type means `void`
+
+  **Old**
+  ```zen
+  extern fn malloc(int size) Ptr
+  extern fn free(Ptr p) void
+  ```
+
+  **New**
+  ```zen
+  extern fn malloc(int) Ptr
+  extern fn free(Ptr)
+  ```
+
+- Braceless single-statement bodies are now supported for `if`, `else if`, `else`, `while`, `do while` and loops:
+  ```zen
+  if (x > 0) y = 0 else y = 1
+  ```
+- Semicolons are now optional
+
+---
+
+## Tooling
+
+- Standardized the CLI:
+  - `--h` is now `-h`
+  - `--v` is now `-v`
+  - Removed the `help` command
+  - Kept `version`, so `zen version <package>` still works
+- Remote URLs are now supported for `import`, `run` and `build`
+- Added an official VS Code extension with snippets, auto-completion, syntax highlighting and LSP support:
+  https://marketplace.visualstudio.com/items?itemName=Jishith-dev.zen-lang
+
+---
+
+## Windows
+
+- Full Windows support. `zen` runs in CMD, PowerShell and Git Bash, and executables are built as `.exe`
+- The installer sets up missing dependencies automatically (Node.js, clang/LLVM, libcurl and OpenSSL) in `~/.zen-toolchain`, with no admin rights needed. If something can't be installed, it prints the exact steps and download link
+- Added `install.ps1` for installing from PowerShell and CMD
+
+---
+
+## Fixes
+
+- Various compiler, runtime, tooling and standard library bug fixes

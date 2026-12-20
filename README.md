@@ -4,15 +4,17 @@
 
 **Statically typed · AOT compiled · LLVM backend**
 <br>
-**Version 3.1.1 · Stable · November 2026**
+**Version 4.0.0-beta · Stable · December 2026**
 
-![Version](https://img.shields.io/badge/version-3.1.1-blue?style=for-the-badge)
-![Status](https://img.shields.io/badge/status-stable-brightgreen?style=for-the-badge)
-![Released](https://img.shields.io/badge/released-October%202026-orange?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-4.0.0-beta-blue?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-beta-yellow?style=for-the-badge)
+![Released](https://img.shields.io/badge/released-December%202026-orange?style=for-the-badge)
 ![LLVM](https://img.shields.io/badge/LLVM-20%2B-purple?style=for-the-badge)
 
 ![Termux](https://img.shields.io/badge/Termux-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-apt%20%7C%20pacman%20%7C%20dnf%20%7C%20zypper-FCC624?style=for-the-badge&logo=linux&logoColor=black)
+![Windows](https://img.shields.io/badge/Windows-Git%20Bash%20%7C%20CMD%20%7C%20PowerShell-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-Homebrew-000000?style=for-the-badge&logo=apple&logoColor=white)
 
 [![GitHub](https://img.shields.io/badge/GitHub-Jishith--dev%2FZen-181717?style=for-the-badge&logo=github)](https://github.com/Jishith-dev/Zen)
 [![Issues](https://img.shields.io/github/issues/Jishith-dev/Zen?style=for-the-badge&color=red)](https://github.com/Jishith-dev/Zen/issues)
@@ -101,7 +103,7 @@ Pass these after `bash -s --`:
 
 ### Requirements
 
-`git`, `node`, `pkg-config`, LLVM 20+ (`clang`, `llc`, `opt`) and libcurl headers. With `-y` the installer sets these up for you. Native Windows is not supported yet (use WSL).
+`git`, `node`, `pkg-config`, LLVM 20+ (`clang`, `llc`, `opt`) and libcurl headers. With `-y` the installer sets these up for you. On Windows, the installer sets everything up in ~/.zen-toolchain (no admin needed).
 
 ---
 
@@ -157,18 +159,20 @@ The language is designed from the compiler's perspective first. Ease of implemen
 
 ## Version
 
-Current Version: v3.1.1
+Current Version: v4.0.0-beta
 
 ---
 
-### v3.1.1
+### v4.0.0-beta
 
-- Fixed memory leaks when assigning new values to string and List struct fields
-- Fixed incorrect deallocation function selection for `List<string>`
-- Fixed `free()` handling for struct fields and improved ownership validation
-- Fixed potential undefined behavior in List element deallocation
-- Clarified List memory management, element ownership, and manual memory management rules
-- Clarified restrictions on freeing indexed expressions and returned values
+- Migrated the manual memory model to reference counting (`Ptr` stays manual, since it can't be reference counted)
+- Changed the `extern fn` signature: types only, and a missing return type means `void`
+- Standardized the CLI: `-h` and `-v` replace `--h` and `--v`, `help` is removed, and `version` is kept
+- Added remote URL support for `import`, `run` and `build`
+- Added braceless single-statement bodies for `if`, `else if`, `else`, `while`, `do while` and loops
+- Made semicolons optional
+- Added an official VS Code extension with snippets, auto-completion, syntax highlighting and LSP support
+- Added full Windows support with automatic dependency installation
 
 ---
 
@@ -228,7 +232,22 @@ brew install git node llvm curl pkg-config
 
 #### Windows
 
-Native Windows is not supported yet. Use WSL and follow the Ubuntu / Debian steps above.
+Git Bash:
+```bash
+curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
+```
+
+PowerShell:
+```powershell
+irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
+```
+
+CMD:
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex"
+```
+
+The installer downloads Node.js, clang/LLVM, libcurl and OpenSSL into `~/.zen-toolchain` if they are missing. Open a new terminal afterwards; `zen` works in Git Bash, CMD and PowerShell. Executables are built as `.exe`.
 
 ---
 
@@ -250,6 +269,9 @@ zen lint <file>            # Show errors and warnings
 zen test                   # Run tests
 zen test <package>         # Run an installed package's test.zen
 zen lsp                    # Start the language server (used by editors)
+
+zen run https://example.com/main.zen 
+zen build https://example.com/main.zen
 ```
 
 ---
@@ -346,14 +368,12 @@ zen recovery               # Recover forgotten password
 
 ```bash
 zen --help                 # Show help menu
-zen --h                     # Show help menu (short form)
+zen -h                     # Show help menu (short form)
 zen help                   # Show help menu (verbose)
 zen --version              # Show Zen version
-zen --v                    # Show Zen version (short form)
+zen -v                    # Show Zen version (short form)
 zen version                # Show Zen version (verbose)
-zen --v <package>          # Show an installed package's version
-zen --version <package>    # Same as above
-zen version <package>      # Same as above
+zen version <package>          # Show an installed package's version
 ```
 
 ### Compilation Flags
@@ -681,109 +701,76 @@ Assigning or passing one of these values copies only a reference to the underlyi
 
 Primitive values (`int`, `long`, `double`, `bool`, and `byte`) require no manual memory management. They are stored in local or global storage managed by the compiler.
 
-Strings and the reference-semantic built-in types allocate heap memory or runtime resources, and therefore provide a `free()` method. Where a built-in type requires explicit cleanup, it is documented alongside that type's API.
+Strings, Lists, Maps, structs and the other reference-semantic built-in types allocate heap memory or runtime resources. In v4 these are managed with **reference counting**. The runtime keeps track of how many references point to each object and releases it automatically when the last reference is gone. You do not call `free()` on them.
 
-Using an object after it has been freed is caught at compile time. If the compiler cannot determine it statically, the runtime detects it and raises a `MemoryError`.
+The one exception is `Ptr`, which points to native memory that Zen cannot track 
+
+```zen
+string name = "Jishith"
+string alias = name   # both refer to the same string
+
+# No free() needed: the string is released automatically
+# when the last reference to it goes away.
+```
 
 ### Ownership
 
-Reference-semantic types follow **ownership semantics**.
+Reference counting replaces the manual ownership rules of v3. There is no owning variable to free and no borrowed reference to avoid freeing, so these v3 errors no longer apply:
 
-The object that owns a runtime resource is responsible for releasing it by calling `free()`. Borrowed references or values obtained from another object must **not** be freed directly.
+- freeing a borrowed value (`child.free()` on a value from `parent.getMap("child")`)
+- freeing the same allocation twice
+- using an object after freeing it (for reference-counted types)
 
-```zen
-Map parent
-Map child = parent.getMap("child")
+#### Lists
 
-parent.free()   # Correct
-child.free()    # Illegal
-```
-
-Whenever possible, the compiler diagnoses ownership violations at compile time. If a violation cannot be determined statically, the runtime detects the error and terminates execution.
-
-After an object has been freed, it becomes invalid. Any attempt to access it, modify it, or free it again is illegal.
-
-#### List Ownership
-
-In the current version, Lists own their backing storage but **do not take ownership of their elements**.
-
-Adding a value to a List does not transfer ownership of that value to the List.
+Lists hold references to their elements. An element stays alive as long as the List or any other variable still references it.
 
 ```zen
 string a = "Hello"
-List<string> b = [a]
-
-a.free()   # Frees the string
-b.free()   # Frees only the List's backing storage
+List<string> b = [a]   # the List and `a` both reference the string
 ```
-
-Calling `List.free()` releases only the List's own allocations. It does **not** recursively free strings, Maps, nested Lists, or other heap-allocated objects referenced by its elements.
-
-Elements must be managed independently according to their ownership.
-
-#### Freeing in Loops
-
-Calling `free()` inside loops is allowed when the variable being freed is an owning variable.
-
-```zen
-loop (int i = 0, i < 10, i++) {
-    Map m
-    m.setString("name", "Zen")
-    m.free()
-}
-```
-
-The validity of `free()` depends on the ownership of the variable, not simply on whether it appears inside a loop.
 
 #### Memory Management Recommendations
 
-- Prefer calling `free()` near the end of the variable's owning scope.
-- Avoid freeing borrowed references or values that may have other aliases.
-- Do not call `free()` multiple times on the same allocation.
-- Be particularly careful when working with reference-semantic values.
-- Test memory-management code thoroughly, including repeated executions and different control-flow paths.
-
-**Important:** Zen's current ownership model has potential edge cases that can lead to undefined behaviour, particularly when multiple references point to the same allocation. Use manual memory management with caution. Thoroughly test ownership-sensitive code.
-
-> Future versions of Zen may introduce safer ownership mechanisms and explicit ownership-transfer semantics.
+- Let reference-counted values go out of scope. You don't need to release them yourself.
+- Use `Ptr` only for native memory, such as values returned by `extern` functions.
+- Test code that mixes `Ptr` with reference-counted values, including repeated runs and different control-flow paths.
 
 ### String Semantics
 
 `string` is a reference-semantic type.
 
-**All strings in Zen are heap-allocated** (created with `strdup`), including string literals. A string variable holds a reference to heap memory containing the string data. Assigning or passing a string copies the reference rather than duplicating the underlying data, so aliases refer to the same string.
-
-Temporary strings, such as the intermediate results of concatenation, are freed automatically by the compiler. A string stored in a variable is owned by that variable and can be released with `free()` when it is no longer needed.
+**All strings in Zen are heap-allocated**, including string literals. A string variable holds a reference to heap memory containing the string data. Assigning or passing a string copies the reference rather than duplicating the underlying data, so aliases refer to the same string. The string is released automatically when the last reference goes away.
 
 ```zen
 string name = "Jishith"
 string alias = name   # alias refers to the same string
-
-name.free()           # alias is now invalid too
 ```
 
----
+### Ptr and Manual Memory
 
-### Heap Memory Release
+`Ptr` is a raw pointer to native memory, for example from an `extern fn` like `malloc`. Because reference counting cannot track native memory (and a `Ptr` can be offset with `offset()`), `Ptr` is **not** reference counted.
 
-Every heap-owned type in Zen provides a `.free()` method for explicitly releasing the memory it owns.
+You must call `free()` on a `Ptr` exactly once when you are done with it. Using it afterwards, or freeing it twice, is undefined behaviour.
 
-> **Any type that owns heap-allocated memory must expose `.free()` to release that memory.**
-
-This provides a consistent and explicit ownership model across Zen's type system.
+```zen
+Ptr memory = malloc(1024)
+memory.storeInt(42)
+memory.free()
+```
 
 ---
 
 ## Scope of This Specification
 
-Version 3.1.1 defines the **stable core** of the language:
+Version 4.0.0-beta defines the **stable core** of the language:
 
 - Lexical structure and token definitions
-- Grammar and core syntax rules
+- Grammar and core syntax rules (optional semicolons, braceless single-statement bodies)
 - Primitive and composite data types (including numeric widening and bitwise operators)
 - Variable, reactive variable, enum, and struct declarations
 - Function definitions, callbacks, and threads
-- Module import/export system
+- Module import/export system, including remote URL imports
 - Control flow constructs
 - Built-in HTTP client and HTTP server APIs
 - Built-in TCP networking API
@@ -792,6 +779,7 @@ Version 3.1.1 defines the **stable core** of the language:
 - Built-in cryptographic API
 - Built-in filesystem and path APIs
 - Native interop (FFI and native object linking)
+- Reference-counted memory management, with manual `Ptr` ownership
 - Compilation and evaluation model
 
 Future versions will continue expanding the standard library, language features, and compiler optimizations.
@@ -868,7 +856,7 @@ Keywords are case-sensitive. `fn` is reserved; `Fn` and `FN` are valid identifie
 
 `async` and `await` are reserved and the parser recognizes their syntax, but code generation for asynchronous concurrency is not yet implemented. Concurrency is currently provided by `thread` functions.
 
-The `in` keyword was removed in v3.1.1 and is no longer reserved. `private` became reserved in v3.1.1, so any existing identifier named `private` must be renamed.
+The `in` keyword was removed and is no longer reserved. `private` became reserved in v3.1.1 or higher versions, so any existing identifier named `private` must be renamed.
 
 ---
 
@@ -1270,7 +1258,7 @@ Backtick strings are also supported for multiline strings and template interpola
     string name = "ZEN"
     string message = `Hello, ${name}!`
 
-Strings are heap-allocated and reference-semantic. See Semantics for ownership and `free()`.
+Strings are heap-allocated and reference-semantic. See Semantics for Memory management`.
 
 ---
 
@@ -1396,6 +1384,8 @@ statement
   | block
 ```
 
+Semicolons are optional. A statement may end with `;` or with a newline.
+
 ---
 
 ### 4.4 Variable Declarations
@@ -1457,7 +1447,7 @@ const_decl
 
 ```zen
 const int MAX = 100
-const string VERSION = "3.1.1"
+const string VERSION = "4.0.0-beta"
 ```
 
 ### 4.5 Assignment & Reassignment
@@ -1754,7 +1744,7 @@ thread_function_decl
 - Accepts parameters.
 - Invalid captures are reported at compile time.
 - Thread methods are also supported inside structs.
-- String arguments are duplicated and freed per thread.
+- String arguments are copied for each thread.
 
 ```zen
 thread fn worker(int id) {
@@ -2272,8 +2262,6 @@ map.keys()
 map.entries()
 
 map.json() string
-
-map.free()
 ```
 
 ---
@@ -2368,8 +2356,6 @@ json.parse("{\"name\":\"ZEN\",\"age\":1}")
 
 screen(json.getString("name"))
 screen(json.getInt("age"))
-
-json.free()
 ```
 
 **Methods**
@@ -2394,7 +2380,6 @@ json.arrayGetBool(...)
 json.arrayGetObject(...)
 json.arrayGetArray(...)
 json.map() Map
-json.free()
 ```
 
 > [!CAUTION]
@@ -2525,7 +2510,6 @@ matrix[1][0] = 10
 | `avg` | `avg()` | Returns the average of all elements as `double` |
 | `flat` | `flat()` | Flattens a nested list of any depth into a single-level list |
 | `clear` | `clear()` | Removes all elements; list remains alive |
-| `free` | `free()` | Releases the list from heap memory |
 
 ```zen
 nums.push(30)
@@ -2547,7 +2531,6 @@ int total = values.sum()                # 6
 double mean = values.avg()              # 2.0
 
 nums.clear()                            # list is now [] but still usable
-nums.free()                             # list is released
 ```
 
 #### Method Restrictions
@@ -2565,21 +2548,6 @@ Element types are checked at compile time. Using a method on an unsupported elem
 | `join` | Flat `List<string>` only |
 
 `removeAt` requires an `int` index.
-
-#### Free and Nested Lists
-
-After calling `free()`, the list must not be accessed. Any use after `free()` results in a runtime error.
-
-```zen
-nums.free()
-nums.push(1)                            # runtime error: use after free
-```
-
-For nested lists, freeing an inner list directly is technically permitted but not recommended. ZEN cannot fully track inner list lifetimes after a partial free, and accessing a freed inner list will throw a runtime error.
-
-> **Recommendation:** Do not call `free()` on individual inner lists of a nested `List<List<T>>`. Free the outer list instead.
-
----
 
 ### 5.2 Fixed-Size Arrays
 
@@ -3004,11 +2972,13 @@ fn describe(string label, int value) string {
 
 ```
 extern_function_decl
-  = "extern" "fn" IDENTIFIER "(" param_list? ")" return_type?
+  = "extern" "fn" IDENTIFIER "(" type_list? ")" return_type?
 ```
 
 - Used to call functions implemented outside of ZEN (for example, C libraries).
 - Does not contain a function body.
+- Parameters are written as types only, without names.
+- If the return type is omitted, the function returns `void`.
 - The compiler emits the function name exactly as written (no name mangling).
 - Supports all valid parameter and return types.
 - If an external function returns a native pointer, use the built-in `Ptr` struct as the return type.
@@ -3017,9 +2987,9 @@ extern_function_decl
 - Extra linker flags go in `zen.json` (`flags: []`, for example `-lmariadb`) or via `--link a.o b.o`.
 
 ```zen
-extern fn puts(string text) int
-extern fn malloc(int size) Ptr
-extern fn free(Ptr memory)
+extern fn puts(string) int
+extern fn malloc(int) Ptr
+extern fn free(Ptr)
 
 Ptr memory = malloc(1024)
 puts("Allocated successfully")
@@ -3476,6 +3446,19 @@ if (active) {
 }
 ```
 
+A body may be a single statement without braces:
+
+```
+if_stmt
+  = "if" "(" expression ")" (block | statement)
+    ("else if" "(" expression ")" (block | statement))*
+    ("else" (block | statement))?
+```
+
+```zen
+if (a > 0) y = 1 else y = 0
+```
+
 ---
 
 ### 7.2 Switch Statement
@@ -3600,7 +3583,7 @@ loop (int i = 0, i < 5, i++) {
 
 The loop variable declared in the initializer is scoped to the loop block.
 
-> **Breaking change in v3.1.1:** the two-clause form `loop (cond, update)` was removed. Classic loops must always use `loop (init, cond, update)`.
+> **Breaking change in v3.1.1 or higher:** the two-clause form `loop (cond, update)` was removed. Classic loops must always use `loop (init, cond, update)`.
 
 ---
 
@@ -3819,6 +3802,7 @@ import_item
 
 ```zen
 import(a, add, MAX) from "utils.zen"
+import (greet) from "https://example.com/greet.zen"
 
 int result = add(10, 20)
 int total = a + MAX
@@ -4273,7 +4257,7 @@ long e = Long(false)
 
 `intToAscii` and `asciiToInt` convert between ASCII codes and characters. They are not general type conversions. For general conversion, use `String()` and `Int()`.
 
-> **Breaking change in v3.1.1:** `toString()` was renamed to `intToAscii()`, and `toInt()` was renamed to `asciiToInt()`.
+> **Breaking change in v3.1.1 or higher:** `toString()` was renamed to `intToAscii()`, and `toInt()` was renamed to `asciiToInt()`.
 
 ---
 
@@ -4979,7 +4963,7 @@ fs.writeFileBytes(path, data)
 
 Returns `int`: `0` on success, non-zero on failure.
 
-> **Breaking change in v3.1.1:** `fs.writeFileBytes()` now returns `int` (a success code) instead of `void`.
+> **Breaking change in v3.1.1 or higher:** `fs.writeFileBytes()` now returns `int` (a success code) instead of `void`.
 
 ```zen
 List<byte> data = fs.readFileBytes("image.png")
@@ -6762,7 +6746,7 @@ Output: Native binary
 
 ### 12.3 Host Language
 
-The ZEN compiler is implemented in **JavaScript** and runs on **Node.js**. This is the v2 host. Self-hosting — rewriting the compiler in ZEN itself — is a future goal and not part of the current specification.
+The ZEN compiler is implemented in **JavaScript** and runs on **Node.js**. This is the current host. Self-hosting — rewriting the compiler in ZEN itself — is a future goal and not part of the current specification.
 
 ---
 
@@ -6806,7 +6790,7 @@ This command runs the full pipeline — lexing, parsing, IR emission, Clang comp
 | File | Description |
 |---|---|
 | `.ll` | LLVM IR intermediate representation |
-| Binary | `.o` object file|
+| Binary | Native executable (.exe on Windows) |
 
 ---
 
@@ -6818,7 +6802,7 @@ ZEN errors are either **compile-time errors**, caught before any code runs, or *
 
 ## 14. Built-in Structs
 
-Built-in structs are provided by the runtime and are available without any import. They use reference semantics, and the ones with `free()` follow the ownership rules in Semantics: free only the object you own, never a child you got from it.
+Built-in structs are provided by the runtime and are available without any import. They use reference semantics and are reference counted, except Ptr, which is manual.
 
 ---
 
@@ -6849,7 +6833,7 @@ A TCP server, created by `net.listen()`.
 
 ### 14.3 Json
 
-A parsed JSON document. Free it with `free()` when done.
+A parsed JSON document.
 
 | Method | Returns | Description |
 |---|---|---|
@@ -6874,7 +6858,6 @@ A parsed JSON document. Free it with `free()` when done.
 | `arrayGetObject(int i)` | `JsonObject` | Reads array element `i` as an object |
 | `arrayGetArray(int i)` | `JsonArray` | Reads array element `i` as an array |
 | `map()` | `Map` | Converts the JSON into a `Map` (the caller owns the new Map) |
-| `free()` | `void` | Releases the document |
 
 A missing key, a wrong type, or a number that does not fit the getter used (for example `getByte` on 300) raises a `JsonError`.
 
@@ -6882,7 +6865,7 @@ A missing key, a wrong type, or a number that does not fit the getter used (for 
 
 ### 14.4 JsonObject
 
-A JSON object obtained from a `Json` value. Do not free it; free the parent `Json`.
+A JSON object obtained from a Json value.
 
 | Method | Returns | Description |
 |---|---|---|
@@ -6901,7 +6884,7 @@ A JSON object obtained from a `Json` value. Do not free it; free the parent `Jso
 
 ### 14.5 JsonArray
 
-A JSON array obtained from a `Json` value. Do not free it; free the parent `Json`.
+A JSON array obtained from a `Json` value. 
 
 | Method | Returns | Description |
 |---|---|---|
@@ -6959,7 +6942,7 @@ An incoming request, which is also used to send the response.
 
 ### 14.8 Map
 
-A string-keyed map. Free it with `free()` when done. Maps returned by `getMap()` belong to the parent; do not free them.
+A string-keyed map. 
 
 | Method | Returns | Description |
 |---|---|---|
@@ -6985,7 +6968,6 @@ A string-keyed map. Free it with `free()` when done. Maps returned by `getMap()`
 | `setString(string key, string v)` | `void` | Stores a `string` |
 | `setMap(string key, Map v)` | `void` | Stores a nested Map |
 | `setList(string key, List v)` | `void` | Stores a List |
-| `free()` | `void` | Releases the Map |
 
 ---
 
@@ -7013,7 +6995,7 @@ A native pointer, mainly used with `extern fn` for C interop. Free it with `free
 
 ## 15. Future Planned Features
 
-The following features and improvements are planned or being considered for future versions of Zen. These are **not part of Zen v3**, and their final syntax, behavior, implementation, or priority may change.
+The following features and improvements are planned or being considered for future versions of Zen. These are **not part of Zen v4**, and their final syntax, behavior, implementation, or priority may change.
 
 ### 15.1 Type System Improvements
 
@@ -7030,7 +7012,6 @@ Future versions are planned to address the following current limitations:
 - Make HTTP timeouts configurable.
 - Add HTTP retry support.
 - Add HTTP resume support where applicable.
-- Improve or restore Windows support.
 - improve list of user defined struct in Map list field for compatible with Map.json(), Map.entries(), debug.pretty().
 
 ### 15.3 Built-in APIs and Namespaces
@@ -7043,11 +7024,6 @@ Future versions are planned to address the following current limitations:
 ### 15.5 Syntax Improvements
 
 - Improve parser-supported syntax while keeping Zen simple and predictable.
-- Add useful syntax sugar where it does not introduce ambiguity or unnecessary complexity.
-- Consider concise one-line conditional syntax, including forms such as:
-  - `if (...) ...`
-  - `if (...) ... else ...`
-  - `if (...) ... else if (...) ... else ...`
 - Continue identifying opportunities for cleaner syntax without compromising readability.
 
 ### 15.6 Runtime Error Handling
@@ -7085,7 +7061,6 @@ Future versions are planned to address the following current limitations:
 ### 15.10 Platform Support
 
 - Continue improving cross-platform support.
-- Investigate and potentially restore full Windows support.
 - Improve consistency between supported platforms.
 - provide easy installation with zero dependencies
 
@@ -7271,7 +7246,22 @@ curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | b
 
 #### Windows
 
-Native Windows is not supported yet. Use WSL and run the command above.
+Git Bash:
+```bash
+curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
+```
+
+PowerShell:
+```powershell
+irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
+```
+
+CMD:
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex"
+```
+
+The installer downloads Node.js, clang/LLVM, libcurl and OpenSSL into `~/.zen-toolchain` if they are missing. Open a new terminal afterwards; `zen` works in Git Bash, CMD and PowerShell. Executables are built as `.exe`.
 
 ---
 
@@ -7335,8 +7325,8 @@ The ZEN style guide recommends:
 
 | Item | Value |
 |---|---|
-| Language Version | 3.1.1 |
-| Released | October 2026 |
+| Language Version | 4.0.0-beta |
+| Released | December 2026 |
 | Backend | LLVM |
 | License | MIT |
 
@@ -7344,9 +7334,9 @@ The ZEN style guide recommends:
 
 ## Disclaimer
 
-This documentation targets **ZEN v3.1.1**.
+This documentation targets **ZEN v4.0.0-beta**.
 
-v3.1.1 included several breaking changes from v2 (see [changelog.md](changelog.md)). Starting with **v3**, the language syntax is considered **frozen** for backward compatibility. Future releases will focus on adding new features and APIs while preserving existing syntax whenever possible.
+v4 changed the `extern fn` signature and the CLI flags (see [changelog.md](changelog.md)). Apart from these, the syntax stays stable. Future releases will focus on adding new features and APIs while preserving existing syntax whenever possible.
 
 As the documentation continues to evolve alongside the language, you may occasionally encounter:
 
