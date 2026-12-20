@@ -119,8 +119,11 @@ export class ZenList {
           const tmp = this.IRB.newTemp();
           this.IRB.emitAlloca(tmp, `ptr`);
           this.IRB.emit(`store ptr ${listVal}, ptr ${tmp}`);
-          this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
+          this.IRB.declareOneTime(
+            "zen_retain",
+            "declare void @zen_retain(ptr)",
+          );
+          this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
           this.IRB.emit(
             `call void @_zen_list_push(ptr ${listPtr}, ptr ${tmp})`,
           );
@@ -231,8 +234,8 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
       const tmp = this.IRB.newTemp();
       this.IRB.emitAlloca(tmp, `${elementLLVM}`);
       if (expr.type === "string" && !expr.isList && expr.isVarRef) {
-  this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-  this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
+        this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+        this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
       }
       let valueToStore = expr.ptr;
 
@@ -305,8 +308,8 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
 
       rootList = t ? t : expr.ptr;
       if (expr.isVarRef) {
-  this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-  this.IRB.emit(`call void @zen_retain(ptr ${rootList})`);
+        this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+        this.IRB.emit(`call void @zen_retain(ptr ${rootList})`);
       }
     }
 
@@ -404,7 +407,6 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
       this.IRB.globals.push(`${ptr} = global ptr null`);
 
       this.IRB.emit(`store ptr ${rootList}, ptr ${ptr}`);
-      
     } else {
       this.IRB.emitAlloca(ptr, `ptr`);
 
@@ -425,7 +427,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
         isList: true,
         isGlobal: globalScope,
         isConstant: node.isConstant,
-        needsLoad: true
+        needsLoad: true,
       }),
     );
   }

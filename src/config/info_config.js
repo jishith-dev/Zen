@@ -1933,8 +1933,8 @@ const BUILTIN_INFO = {
             { name: "size", type: "int" },
           ],
           returnType: "void",
-        }
-      }
+        },
+      },
     },
 
     Map: {
@@ -2076,9 +2076,9 @@ const BUILTIN_INFO = {
           description: "Removes key and its value.",
           parameters: [{ name: "key", type: "string" }],
           returnType: "void",
-        }
-      }
-    }
+        },
+      },
+    },
   },
 
   constants: {

@@ -216,11 +216,11 @@ export class Parser {
     }
 
     if (this.match("BLOCK_END")) {
-  this.IRB.emitError(
-    "SyntaxError",
-    "Unexpected closing '}'",
-    this.lineAndColumn(),
-  );
+      this.IRB.emitError(
+        "SyntaxError",
+        "Unexpected closing '}'",
+        this.lineAndColumn(),
+      );
     }
 
     if (this.matchKeyword("return")) {
@@ -307,7 +307,7 @@ export class Parser {
 
     if (
       this.match("IDENTIFIER") &&
-            (this.peek("LEFT_PARENTHESIS") || this.isGenericStart(this.pos + 1))
+      (this.peek("LEFT_PARENTHESIS") || this.isGenericStart(this.pos + 1))
     ) {
       let p = this.pos + 1,
         d = 0;
@@ -708,7 +708,7 @@ export class Parser {
 
       if (this.consumeSemicolon()) field.semicolon = true;
       fields.push(field);
-      
+
       members.push({ kind: "field", node: field });
 
       if (this.match("NEWLINE")) this.advance();
@@ -961,7 +961,7 @@ export class Parser {
     }
 
     // EXPECT WHILE
-    
+
     this.skipNewlines();
 
     this.expectKeyword("while");
@@ -1256,9 +1256,7 @@ export class Parser {
         type: "void",
         dimensions: [],
       };
-    }
-
-    else if (this.match("BLOCK_START")) {
+    } else if (this.match("BLOCK_START")) {
       this.skipNewlines();
       returnType = {
         type: "void",
@@ -1435,7 +1433,7 @@ export class Parser {
     });
   }
 
-    parseBody() {
+  parseBody() {
     this.skipNewlines();
     if (this.match("BLOCK_START")) return this.parseBlock();
     const stmt = this.parseStatement();
@@ -1444,7 +1442,7 @@ export class Parser {
       body: [stmt],
       implicit: true,
     });
-    }
+  }
 
   parseBlock() {
     const open = this.expect("BLOCK_START");
@@ -2205,7 +2203,6 @@ export class Parser {
       lit.typeName = token.value;
       return lit;
     }
-
 
     // VARIABLE
     if (token.type === "IDENTIFIER") {

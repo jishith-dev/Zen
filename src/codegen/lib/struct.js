@@ -247,7 +247,6 @@ export class Struct {
       this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`, node);
 
       if (structName === "Map") {
-        
         const result = this.IRB.emitStructLiteral(
           structName,
           value,
@@ -256,15 +255,26 @@ export class Struct {
         ptr = result.ptr;
         if (!globalScope) this.IRB.ownString(ptr);
       } else {
-        ptr = this.IRB.allocStructStorage(node, structInfo, structName, globalScope);
+        ptr = this.IRB.allocStructStorage(
+          node,
+          structInfo,
+          structName,
+          globalScope,
+        );
         this.IRB.applyFieldInitializers(ptr, structName, structInfo);
         this.IRB.emitStructLiteral(structName, value, globalScope, ptr);
       }
     } else if (value === null) {
-      ptr = this.IRB.allocStructStorage(node, structInfo, structName, globalScope);
+      ptr = this.IRB.allocStructStorage(
+        node,
+        structInfo,
+        structName,
+        globalScope,
+      );
       this.IRB.applyFieldInitializers(ptr, structName, structInfo);
-      if (isOpaque && this.IRB.isArcHandle(structName) && !globalScope) this.IRB.ownString(ptr);
-        } else {
+      if (isOpaque && this.IRB.isArcHandle(structName) && !globalScope)
+        this.IRB.ownString(ptr);
+    } else {
       this.IRB.guardStackOp(`STRUCT_INSTANCE - ${structName}`, node);
       const expr = this.expr.handleExpression(value);
 
@@ -298,7 +308,10 @@ export class Struct {
         }
 
         if (structName !== "Ptr" && !expr.isTemp) {
-          this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          this.IRB.declareOneTime(
+            "zen_retain",
+            "declare void @zen_retain(ptr)",
+          );
           this.IRB.emit(`call void @zen_retain(ptr ${valuePtr})`);
         }
 
@@ -320,9 +333,9 @@ export class Struct {
       }
     }
 
-     if (!isOpaque && !structInfo.isBuiltin && !globalScope) {
+    if (!isOpaque && !structInfo.isBuiltin && !globalScope) {
       this.IRB.ownStruct(ptr, structName);
-     }
+    }
 
     this.IRB.setVar(
       varName,
@@ -335,7 +348,7 @@ export class Struct {
         isGlobal: globalScope,
         isVarRef: true,
         needsLoad: true,
-        isRet
+        isRet,
       }),
     );
   }
@@ -422,11 +435,11 @@ export class Struct {
       ctx.depth = this.IRB.getListDepth(fieldMeta?.generic);
     }
 
-   /* const value = this.expr.handleExpression(node.value, false, ctx);
-*/
+    /* const value = this.expr.handleExpression(node.value, false, ctx);
+     */
 
     const value =
-       node.value.type === "STRUCT_LITERAL" && this.IRB.hasStruct(ctx.type)
+      node.value.type === "STRUCT_LITERAL" && this.IRB.hasStruct(ctx.type)
         ? {
             ...this.IRB.emitStructLiteral(ctx.type, node.value),
             type: ctx.type,
@@ -434,7 +447,7 @@ export class Struct {
             isTemp: true,
           }
         : this.expr.handleExpression(node.value, false, ctx);
-    
+
     const expected = fieldMeta?.type;
     const expectedIsList = fieldMeta?.isList;
     const fieldName = fieldMeta?.name;
@@ -493,10 +506,10 @@ export class Struct {
 
     const rhsStruct = rhs.isStruct ? this.IRB.getStruct(rhs.type) : null;
 
-const isStructCopy =
-  rhsStruct &&
-  !(rhsStruct.isBuiltin && rhsStruct.isOpaque) &&
-  rhs.type === structInfo.layout[fieldIndex].type;
+    const isStructCopy =
+      rhsStruct &&
+      !(rhsStruct.isBuiltin && rhsStruct.isOpaque) &&
+      rhs.type === structInfo.layout[fieldIndex].type;
 
     if (isStructCopy) {
       const dstPtr = finalPtr;
@@ -534,49 +547,59 @@ const isStructCopy =
 
       const fieldType = structInfo.layout[fieldIndex].type;
 
-            if (!isList && this.IRB.isArcHandle(fieldType)) {
+      if (!isList && this.IRB.isArcHandle(fieldType)) {
         if (!value.isTemp) this.IRB.retainPtr(ptrValue);
         this.IRB.storeHandle(finalPtr, ptrValue);
         return;
-            }
+      }
 
-            if (isList || fieldType === "string") {
+      if (isList || fieldType === "string") {
         const needsRetain = isList
           ? !(value.isListLiteral || value.isDirectCall || value.isTemp)
           : value.isVarRef;
         if (needsRetain) {
-          this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          this.IRB.declareOneTime(
+            "zen_retain",
+            "declare void @zen_retain(ptr)",
+          );
           this.IRB.emit(`call void @zen_retain(ptr ${ptrValue})`);
         }
         const oldVal = this.IRB.newTemp();
         this.IRB.emit(`${oldVal} = load ptr, ptr ${finalPtr}`);
         this.IRB.emit(`store ptr ${ptrValue}, ptr ${finalPtr}`);
-        this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.IRB.declareOneTime(
+          "zen_release",
+          "declare void @zen_release(ptr)",
+        );
         this.IRB.emit(`call void @zen_release(ptr ${oldVal})`);
         return;
-            }
-      
-const freeFn = isList ? "_zen_list_free" : fieldType === "string" ? "_zen_string_free" : null;
-const freeKey = isList ? "zen_list_free" : "_zen_string_free";
+      }
 
-if (freeFn) {
-  this.IRB.declareOneTime(freeKey, `declare void @${freeFn}(ptr)`);
+      const freeFn = isList
+        ? "_zen_list_free"
+        : fieldType === "string"
+          ? "_zen_string_free"
+          : null;
+      const freeKey = isList ? "zen_list_free" : "_zen_string_free";
 
-  const oldVal = this.IRB.newTemp();
-  this.IRB.emit(`${oldVal} = load ptr, ptr ${finalPtr}`);
+      if (freeFn) {
+        this.IRB.declareOneTime(freeKey, `declare void @${freeFn}(ptr)`);
 
-  const same = this.IRB.newTemp();
-  this.IRB.emit(`${same} = icmp eq ptr ${oldVal}, ${ptrValue}`);
+        const oldVal = this.IRB.newTemp();
+        this.IRB.emit(`${oldVal} = load ptr, ptr ${finalPtr}`);
 
-  const freeLabel = this.IRB.newLabel("dofree");
-  const endLabel = this.IRB.newLabel("skipfree");
+        const same = this.IRB.newTemp();
+        this.IRB.emit(`${same} = icmp eq ptr ${oldVal}, ${ptrValue}`);
 
-  this.IRB.emit(`br i1 ${same}, label %${endLabel}, label %${freeLabel}`);
-  this.IRB.emit(`${freeLabel}:`);
-  this.IRB.emit(`call void @${freeFn}(ptr ${oldVal})`);
-  this.IRB.emit(`br label %${endLabel}`);
-  this.IRB.emit(`${endLabel}:`);
-}
+        const freeLabel = this.IRB.newLabel("dofree");
+        const endLabel = this.IRB.newLabel("skipfree");
+
+        this.IRB.emit(`br i1 ${same}, label %${endLabel}, label %${freeLabel}`);
+        this.IRB.emit(`${freeLabel}:`);
+        this.IRB.emit(`call void @${freeFn}(ptr ${oldVal})`);
+        this.IRB.emit(`br label %${endLabel}`);
+        this.IRB.emit(`${endLabel}:`);
+      }
 
       this.IRB.emit(`store ptr ${ptrValue}, ptr ${finalPtr}`);
     } else {

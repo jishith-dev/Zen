@@ -405,7 +405,7 @@ define void @_assignSeed () {
           isPrivate: node.isPrivate,
           isDeclaration: node.isDeclaration,
           isExtern: node.isExtern,
-          isAsync: node?.isAsync
+          isAsync: node?.isAsync,
         };
 
         this.IRB.setFunction(`${node.name}`, data, node);
@@ -489,11 +489,14 @@ define void @_assignSeed () {
 
       case "CALL": {
         const res = this.call.handleCall(node, true);
-       if (
+        if (
           ((res?.isDirectCall && !node.callee) || res?.isTemp) &&
           (res.isList || res.type === "string")
         ) {
-          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.IRB.declareOneTime(
+            "zen_release",
+            "declare void @zen_release(ptr)",
+          );
           this.IRB.emit(`call void @zen_release(ptr ${res.ptr})`);
         }
         break;
@@ -633,16 +636,19 @@ define void @_assignSeed () {
       return this.variable.variableReference(normalisedNode);
     }
 
-        if (isTernary) {
+    if (isTernary) {
       const t = this.ternary.ternary(node.expression);
 
       // result is discarded so we release an owned string result
       if (t.type === "string" && !t.isList && t.isTemp) {
-        this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        this.IRB.declareOneTime(
+          "zen_release",
+          "declare void @zen_release(ptr)",
+        );
         this.IRB.emit(`call void @zen_release(ptr ${t.ptr})`);
       }
       return;
-        }
+    }
 
     if (isMemberAssign) {
       // inside redirect ro map assign

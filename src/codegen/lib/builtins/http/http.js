@@ -116,7 +116,7 @@ export class ZenHttp {
       internalType: isListRet ? "List" : undefined,
       retGeneric: isListRet ? "byte" : undefined,
       generic: isListRet ? { type: "List", generic: { type: "byte" } } : null,
-      isTemp: !isListRet && returnType === "string"
+      isTemp: !isListRet && returnType === "string",
     };
   }
 

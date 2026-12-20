@@ -895,7 +895,7 @@ export class IRBuilder {
     this.ownedStack.pop();
   }
 
-    ownString(slot) {
+  ownString(slot) {
     const top = this.ownedStack[this.ownedStack.length - 1];
     if (top) top.push(slot);
   }
@@ -904,7 +904,7 @@ export class IRBuilder {
     return this.ownedStack.some((list) => list.includes(slot));
   }
 
-    releaseOwned(fromDepth, skipSlot = null) {
+  releaseOwned(fromDepth, skipSlot = null) {
     for (let i = this.ownedStack.length - 1; i >= fromDepth; i--) {
       const list = this.ownedStack[i];
       for (let j = list.length - 1; j >= 0; j--) {
@@ -920,9 +920,9 @@ export class IRBuilder {
         this.emit(`call void @zen_release(ptr ${t})`);
       }
     }
-    }
+  }
 
-    ownStruct(slot, structName) {
+  ownStruct(slot, structName) {
     const top = this.ownedStack[this.ownedStack.length - 1];
     if (top) top.push({ slot, struct: structName });
   }
@@ -956,7 +956,8 @@ export class IRBuilder {
     this.releaseOwned(depth, skipSlot);
   }
 
-  freeTempStringArgs(argExprs, local) {for (const a of argExprs) {
+  freeTempStringArgs(argExprs, local) {
+    for (const a of argExprs) {
       if (
         a?.type === "string" &&
         !a.isList &&
@@ -970,10 +971,16 @@ export class IRBuilder {
       }
     }
     this.freeTempStructArgs(argExprs, local);
-    }
+  }
 
-  
-    forEachStringField(ptr, structName, fn, put = (l) => this.emit(l), includeLists = false, includeHandles = false) {
+  forEachStringField(
+    ptr,
+    structName,
+    fn,
+    put = (l) => this.emit(l),
+    includeLists = false,
+    includeHandles = false,
+  ) {
     const info = this.getStruct(structName);
     for (const f of info.layout) {
       if (f.dimensions?.length) continue;
@@ -988,11 +995,18 @@ export class IRBuilder {
         `${fp} = getelementptr %${structName}, ptr ${ptr}, i32 0, i32 ${f.index}`,
       );
       if (isLeaf) fn(fp);
-      else this.forEachStringField(fp, f.type, fn, put, includeLists, includeHandles);
+      else
+        this.forEachStringField(
+          fp,
+          f.type,
+          fn,
+          put,
+          includeLists,
+          includeHandles,
+        );
     }
-    }
+  }
 
-  
   releaseStructFields(ptr, structName, out = null) {
     const put = out ? (l) => out.push(l) : (l) => this.emit(l);
     this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
@@ -1006,11 +1020,11 @@ export class IRBuilder {
       },
       put,
       true,
-      true
+      true,
     );
   }
 
-    freeTempStructArgs(argExprs, local) {
+  freeTempStructArgs(argExprs, local) {
     for (const a of argExprs) {
       if (!a?.isStruct || !a.isTemp || a.isList) continue;
       if (!this.hasStruct(a.type) || this.getStruct(a.type).isBuiltin) continue;
@@ -1020,48 +1034,63 @@ export class IRBuilder {
 
   releaseTempBase(object, basePtr, structName, fields, local) {
     if (!object?.isTemp || !object?.isStruct || fields.length !== 1) return;
-    if (!this.hasStruct(structName) || this.getStruct(structName).isBuiltin) return;
+    if (!this.hasStruct(structName) || this.getStruct(structName).isBuiltin)
+      return;
     this.releaseStructFields(basePtr, structName, local);
   }
 
-releaseTempStructArgs(args, local) {
-  for (const a of args) {
-    if (!a?.isStruct || !a.isTemp || a.fromParam) continue;
-    const s = this.getStruct(a.type);
-    if (s?.isBuiltin && s?.isOpaque) continue; // opaque handles have their own lifecycle
-    this.releaseStructFields(a.ptr, a.type, local);
+  releaseTempStructArgs(args, local) {
+    for (const a of args) {
+      if (!a?.isStruct || !a.isTemp || a.fromParam) continue;
+      const s = this.getStruct(a.type);
+      if (s?.isBuiltin && s?.isOpaque) continue; // opaque handles have their own lifecycle
+      this.releaseStructFields(a.ptr, a.type, local);
+    }
   }
-}
 
   retainStructFields(ptr, structName) {
     this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-    this.forEachStringField(ptr, structName, (fp) => {
-      const v = this.newTemp();
-      this.emit(`${v} = load ptr, ptr ${fp}`);
-      this.emit(`call void @zen_retain(ptr ${v})`);
-    }, undefined, true, true);
+    this.forEachStringField(
+      ptr,
+      structName,
+      (fp) => {
+        const v = this.newTemp();
+        this.emit(`${v} = load ptr, ptr ${fp}`);
+        this.emit(`call void @zen_retain(ptr ${v})`);
+      },
+      undefined,
+      true,
+      true,
+    );
   }
 
-    structDestroyFn(type) {
+  structDestroyFn(type) {
     if (!this.hasStruct(type) || this.getStruct(type).isBuiltin) return null;
     if (!this._destroyFns) this._destroyFns = new Map();
     if (this._destroyFns.has(type)) return this._destroyFns.get(type);
     this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
     const body = [];
     let n = 0;
-    this.forEachStringField("%p", type, (fp) => {
-      n++;
-      const v = this.newTemp();
-      body.push(`${v} = load ptr, ptr ${fp}`);
-      body.push(`call void @zen_release(ptr ${v})`);
-    }, (l) => body.push(l), true, true);
+    this.forEachStringField(
+      "%p",
+      type,
+      (fp) => {
+        n++;
+        const v = this.newTemp();
+        body.push(`${v} = load ptr, ptr ${fp}`);
+        body.push(`call void @zen_release(ptr ${v})`);
+      },
+      (l) => body.push(l),
+      true,
+      true,
+    );
     const fn = n ? `@_zen_destroy_${type}` : null;
     this._destroyFns.set(type, fn);
-        if (fn) {
+    if (fn) {
       const key = `destroy_${type}`;
       if (!this.builtins.has(key)) {
         this.builtins.set(key, true);
-        
+
         this.globals.push(
           `define void ${fn}(ptr %p) {\nentry:\n  ${body.join("\n  ")}\n  ret void\n}`,
         );
@@ -1070,19 +1099,26 @@ releaseTempStructArgs(args, local) {
     return fn;
   }
 
-    structRetainFn(type) {
+  structRetainFn(type) {
     if (!this.hasStruct(type) || this.getStruct(type).isBuiltin) return null;
     if (!this._retainFns) this._retainFns = new Map();
     if (this._retainFns.has(type)) return this._retainFns.get(type);
     this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
     const body = [];
     let n = 0;
-    this.forEachStringField("%p", type, (fp) => {
-      n++;
-      const v = this.newTemp();
-      body.push(`${v} = load ptr, ptr ${fp}`);
-      body.push(`call void @zen_retain(ptr ${v})`);
-    }, (l) => body.push(l), true, true);
+    this.forEachStringField(
+      "%p",
+      type,
+      (fp) => {
+        n++;
+        const v = this.newTemp();
+        body.push(`${v} = load ptr, ptr ${fp}`);
+        body.push(`call void @zen_retain(ptr ${v})`);
+      },
+      (l) => body.push(l),
+      true,
+      true,
+    );
     const fn = n ? `@_zen_retain_${type}` : null;
     this._retainFns.set(type, fn);
     if (fn) {
@@ -1095,35 +1131,63 @@ releaseTempStructArgs(args, local) {
       }
     }
     return fn;
-    }
+  }
 
   emitListMeta(listPtr, depth, deepestType) {
-    this.declareOneTime("zen_list_set_meta", "declare void @_zen_list_set_meta(ptr, i32, i32)");
-    this.emit(`call void @_zen_list_set_meta(ptr ${listPtr}, i32 ${depth}, i32 ${this.getListTypeCode(deepestType)})`);
+    this.declareOneTime(
+      "zen_list_set_meta",
+      "declare void @_zen_list_set_meta(ptr, i32, i32)",
+    );
+    this.emit(
+      `call void @_zen_list_set_meta(ptr ${listPtr}, i32 ${depth}, i32 ${this.getListTypeCode(deepestType)})`,
+    );
     const d = this.structDestroyFn(deepestType);
     if (d) {
-      this.declareOneTime("zen_list_set_elem_destroy", "declare void @_zen_list_set_elem_destroy(ptr, ptr)");
-      this.emit(`call void @_zen_list_set_elem_destroy(ptr ${listPtr}, ptr ${d})`);
+      this.declareOneTime(
+        "zen_list_set_elem_destroy",
+        "declare void @_zen_list_set_elem_destroy(ptr, ptr)",
+      );
+      this.emit(
+        `call void @_zen_list_set_elem_destroy(ptr ${listPtr}, ptr ${d})`,
+      );
     }
     const r = this.structRetainFn(deepestType);
     if (r) {
-      this.declareOneTime("zen_list_set_elem_retain", "declare void @_zen_list_set_elem_retain(ptr, ptr)");
-      this.emit(`call void @_zen_list_set_elem_retain(ptr ${listPtr}, ptr ${r})`);
+      this.declareOneTime(
+        "zen_list_set_elem_retain",
+        "declare void @_zen_list_set_elem_retain(ptr, ptr)",
+      );
+      this.emit(
+        `call void @_zen_list_set_elem_retain(ptr ${listPtr}, ptr ${r})`,
+      );
     }
   }
 
   releaseTopScope() {
     const buf = this.getActiveFunction()?.body ?? this.locals;
     if (!buf) return;
-    const last = String(buf[buf.length - 1] ?? "").trim().split("\n").pop().trim();
-    if (last.startsWith("ret ") || last.startsWith("br ") || last === "unreachable") return;
+    const last = String(buf[buf.length - 1] ?? "")
+      .trim()
+      .split("\n")
+      .pop()
+      .trim();
+    if (
+      last.startsWith("ret ") ||
+      last.startsWith("br ") ||
+      last === "unreachable"
+    )
+      return;
     this.releaseOwned(this.ownedStack.length - 1);
   }
 
   emitReturnReleases(expr) {
     const depth = this.fnDepthStack[this.fnDepthStack.length - 1] ?? 0;
     let skipSlot = null;
-        if (expr?.type === "string" && !expr.isList && (expr.isVarRef || expr.isListAccess)) {
+    if (
+      expr?.type === "string" &&
+      !expr.isList &&
+      (expr.isVarRef || expr.isListAccess)
+    ) {
       if (this.isOwnedString(expr.addr)) {
         skipSlot = expr.addr; // returning a local: its reference moves out
       } else {
@@ -1135,28 +1199,28 @@ releaseTempStructArgs(args, local) {
   }
 
   emitListReturnReleases(expr, retVal) {
-  const depth = this.fnDepthStack[this.fnDepthStack.length - 1] ?? 0;
-  let skipSlot = null;
-  const isOwnedTemp = expr.isListLiteral || expr.isDirectCall || expr.isTemp;
-  if (!isOwnedTemp) {
-    if (expr.isVarRef && !expr.fromParam && this.isOwnedString(expr.addr)) {
-      skipSlot = expr.addr; // returning a local: its reference moves out
-    } else {
-      this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-      this.emit(`call void @zen_retain(ptr ${retVal})`); // param/global/field/element: caller gets its own
+    const depth = this.fnDepthStack[this.fnDepthStack.length - 1] ?? 0;
+    let skipSlot = null;
+    const isOwnedTemp = expr.isListLiteral || expr.isDirectCall || expr.isTemp;
+    if (!isOwnedTemp) {
+      if (expr.isVarRef && !expr.fromParam && this.isOwnedString(expr.addr)) {
+        skipSlot = expr.addr; // returning a local: its reference moves out
+      } else {
+        this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+        this.emit(`call void @zen_retain(ptr ${retVal})`); // param/global/field/element: caller gets its own
+      }
+    }
+    this.releaseOwned(depth, skipSlot);
+  }
+
+  releaseTempListArgs(argExprs, local) {
+    for (const a of argExprs) {
+      if (!a?.isList || a.needsLoad) continue;
+      if (!(a.isListLiteral || a.isDirectCall || a.isTemp)) continue;
+      this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+      local.push(`call void @zen_release(ptr ${a.ptr})`);
     }
   }
-  this.releaseOwned(depth, skipSlot);
-}
-
-releaseTempListArgs(argExprs, local) {
-  for (const a of argExprs) {
-    if (!a?.isList || a.needsLoad) continue;
-    if (!(a.isListLiteral || a.isDirectCall || a.isTemp)) continue;
-    this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-    local.push(`call void @zen_release(ptr ${a.ptr})`);
-  }
-}
 
   hasVar(name) {
     for (let i = this.symbolTable.length - 1; i >= 0; i--) {
@@ -1505,7 +1569,7 @@ releaseTempListArgs(argExprs, local) {
           generic: { type: "List", generic: p.type.generic },
           llvmType: "ptr",
           isList: true,
-          isConstant: p.isConstant
+          isConstant: p.isConstant,
         });
 
         continue;
@@ -1608,44 +1672,44 @@ releaseTempListArgs(argExprs, local) {
   }
 
   newGlobalString(str) {
-  this.declareOneTime("_str_dup", "declare ptr @_str_dup(ptr)");
+    this.declareOneTime("_str_dup", "declare ptr @_str_dup(ptr)");
 
-  let cached = this.cachedStrings.get(str);
+    let cached = this.cachedStrings.get(str);
 
-  if (!cached) {
-    const globalName = this.strTemp();
-    const len = this.utf8LenWithNull(str);
-    const escaped = this.escapeLLVMString(str);
+    if (!cached) {
+      const globalName = this.strTemp();
+      const len = this.utf8LenWithNull(str);
+      const escaped = this.escapeLLVMString(str);
 
-    this.globals.push(
-      `${globalName} = private unnamed_addr constant ` +
-        `[${len} x i8] c"${escaped}\\00"`,
-    );
+      this.globals.push(
+        `${globalName} = private unnamed_addr constant ` +
+          `[${len} x i8] c"${escaped}\\00"`,
+      );
 
-    // cache ONLY global data
-    cached = { globalName, len };
-    this.cachedStrings.set(str, cached);
-  }
+      // cache ONLY global data
+      cached = { globalName, len };
+      this.cachedStrings.set(str, cached);
+    }
 
-  const tmp = this.newTemp();
-  const value = this.newTemp();
+    const tmp = this.newTemp();
+    const value = this.newTemp();
 
-  const ir = `getelementptr inbounds [${cached.len} x i8], ptr ${cached.globalName}, i64 0, i64 0`;
+    const ir = `getelementptr inbounds [${cached.len} x i8], ptr ${cached.globalName}, i64 0, i64 0`;
 
-  return {
-    name: value,
-    ir,
-    local: [`${tmp} = ${ir}`, `${value} = call ptr @_str_dup(ptr ${tmp})`],
-    global: [],
-    rawStr: str,
-    symbol: cached.globalName,
-  };
+    return {
+      name: value,
+      ir,
+      local: [`${tmp} = ${ir}`, `${value} = call ptr @_str_dup(ptr ${tmp})`],
+      global: [],
+      rawStr: str,
+      symbol: cached.globalName,
+    };
   }
 
   newGlobalStringEmit(str) {
-  const data = this.newGlobalString(str);
-  this.emit(data.local.join("\n"));
-  return data;
+    const data = this.newGlobalString(str);
+    this.emit(data.local.join("\n"));
+    return data;
   }
 
   validateCallArgs(fn, args, isRest, restIndex = null, node) {
@@ -2415,22 +2479,22 @@ entry:
     return match ? match[1] : type;
   }
 
- makeSink() {
-  const IRB = this;
+  makeSink() {
+    const IRB = this;
 
-  return {
-    push(...s) {
-      for (const x of s) {
-        if (x) IRB.emit(x);
-      }
-      return 0;
-    },
+    return {
+      push(...s) {
+        for (const x of s) {
+          if (x) IRB.emit(x);
+        }
+        return 0;
+      },
 
-    length: 0,
+      length: 0,
 
-    *[Symbol.iterator]() {},
-  };
- }
+      *[Symbol.iterator]() {},
+    };
+  }
 
   castExpression(expr, targetType, fnName, node, fromTemporary = false) {
     if (expr.type === targetType) {
@@ -2579,7 +2643,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i32",
-        type: "int"
+        type: "int",
       };
     }
 
@@ -2622,7 +2686,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i32",
-        type: "int"
+        type: "int",
       };
     }
 
@@ -2634,7 +2698,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i64",
-        type: "long"
+        type: "long",
       };
     }
 
@@ -2646,7 +2710,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i1",
-        type: "bool"
+        type: "bool",
       };
     }
 
@@ -2658,7 +2722,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i64",
-        type: "long"
+        type: "long",
       };
     }
 
@@ -2670,7 +2734,7 @@ entry:
       return {
         ptr: t,
         llvmType: "double",
-        type: "double"
+        type: "double",
       };
     }
 
@@ -2682,7 +2746,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i64",
-        type: "long"
+        type: "long",
       };
     }
 
@@ -2694,7 +2758,7 @@ entry:
       return {
         ptr: t,
         llvmType: "double",
-        type: "double"
+        type: "double",
       };
     }
 
@@ -2706,7 +2770,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i32",
-        type: "int"
+        type: "int",
       };
     }
 
@@ -2722,7 +2786,7 @@ entry:
       return {
         ptr: t,
         llvmType: "double",
-        type: "double"
+        type: "double",
       };
     }
 
@@ -2736,7 +2800,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i1",
-        type: "bool"
+        type: "bool",
       };
     }
 
@@ -2797,7 +2861,7 @@ entry:
       return {
         ptr: t,
         llvmType: "i32",
-        type: "int"
+        type: "int",
       };
     }
 
@@ -2814,7 +2878,7 @@ entry:
       return {
         ptr: t,
         llvmType: "double",
-        type: "double"
+        type: "double",
       };
     }
 
@@ -2831,7 +2895,7 @@ entry:
       return {
         ptr: res,
         llvmType: "i1",
-        type: "bool"
+        type: "bool",
       };
     }
 
@@ -2877,7 +2941,7 @@ entry:
         name: `p${i}`,
       }));
 
-            // list-returning stdlib functions declare their Zen type in the schema (zenRet)
+      // list-returning stdlib functions declare their Zen type in the schema (zenRet)
       const listInner = fn.zenRet?.match(/^List<(.+)>$/)?.[1];
       const isListReturn = !!listInner;
 
@@ -2966,7 +3030,7 @@ entry:
 
         this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
         this.emit(`call void @zen_release(ptr ${nestedMapPtr})`);
-        
+
         continue;
       }
 
@@ -2995,7 +3059,7 @@ entry:
         if (value.isListLiteral || value.isDirectCall || value.isTemp) {
           this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
           this.emit(`call void @zen_release(ptr ${raw})`);
-         }
+        }
         continue;
       }
 
@@ -3036,7 +3100,10 @@ entry:
             `call void @zen_map_set_string(ptr ${parentMapPtr}, ptr ${keyPtr.name}, ptr ${raw})`,
           );
           if (value.isTemp || value.isLiteral) {
-            this.declareOneTime("_zen_string_free", "declare void @_zen_string_free(ptr)");
+            this.declareOneTime(
+              "_zen_string_free",
+              "declare void @_zen_string_free(ptr)",
+            );
             this.emit(`call void @_zen_string_free(ptr ${raw})`);
           }
           break;
@@ -3139,20 +3206,15 @@ entry:
   }
 
   handleListProperty(listPtr, object, field, node) {
-  const res = this.handleListPropertyImpl(listPtr, object, field, node);
-  if (object?.isListLiteral || object?.isDirectCall || object?.isTemp) {
-    this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-    this.emit(`call void @zen_release(ptr ${listPtr})`);
-  }
-  return res;
+    const res = this.handleListPropertyImpl(listPtr, object, field, node);
+    if (object?.isListLiteral || object?.isDirectCall || object?.isTemp) {
+      this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+      this.emit(`call void @zen_release(ptr ${listPtr})`);
+    }
+    return res;
   }
 
-  handleListPropertyImpl(
-    listPtr,
-    object,
-    field,
-    node
-  ) {
+  handleListPropertyImpl(listPtr, object, field, node) {
     const ARITY = { push: 1, removeAt: 1, contains: 1, indexOf: 1, remove: 1 };
     const need = ARITY[field];
     const got = node?.args?.length ?? 0;
@@ -3259,7 +3321,8 @@ entry:
 
           if (struct?.isBuiltin && struct?.isOpaque) {
             this.emitExpr(arg);
-            let p = arg.ptr;if (!arg.needsLoad) {
+            let p = arg.ptr;
+            if (!arg.needsLoad) {
               const tmp = this.newTemp();
               this.emitAlloca(tmp, "ptr");
               this.emit(`store ptr ${arg.ptr}, ptr ${tmp}`);
@@ -3271,7 +3334,8 @@ entry:
               this.emit(`${hv} = load ptr, ptr ${p}`);
               this.retainPtr(hv);
             }
-            this.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`);} else {
+            this.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`);
+          } else {
             // list gets its own reference to the struct's strings/lists/handles
             if (!arg.isTemp) this.retainStructFields(arg.ptr, arg.type);
             this.emit(
@@ -3325,8 +3389,8 @@ entry:
         }
 
         if (arg.isVarRef && (arg.isList || arg.type === "string")) {
-  this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-  this.emit(`call void @zen_retain(ptr ${t})`);
+          this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          this.emit(`call void @zen_retain(ptr ${t})`);
         }
 
         this.emit(`store ${llvmType} ${t}, ptr ${tmp}`);
@@ -3370,7 +3434,7 @@ entry:
 
           const out = this.newTemp();
           this.emitAlloca(out, `%${type}`);
-          
+
           this.emit(`call void @_zen_list_pop(ptr ${listPtr}, ptr ${out})`);
 
           return {
@@ -3538,8 +3602,8 @@ entry:
         this.emit(`${val} = call i1 @${fnName}(ptr ${listPtr}, ptr ${tmp})`);
 
         if (expType === "string" && (arg.isTemp || arg.kind === "literal")) {
-  this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-  this.emit(`call void @zen_release(ptr ${ptr})`);
+          this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.emit(`call void @zen_release(ptr ${ptr})`);
         }
 
         return {
@@ -3608,8 +3672,8 @@ entry:
         this.emit(`${val} = call i32 @${fnName}(ptr ${listPtr}, ptr ${tmp})`);
 
         if (expType === "string" && (arg.isTemp || arg.kind === "literal")) {
-  this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-  this.emit(`call void @zen_release(ptr ${ptr})`);
+          this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.emit(`call void @zen_release(ptr ${ptr})`);
         }
 
         return {
@@ -3667,29 +3731,29 @@ entry:
           sepPtr = sep.ptr;
           if (sep.isTemp || sep.kind === "literal") sepTemp = sep.ptr;
         } else {
-  sepPtr = this.newGlobalStringEmit("").name;
-  sepTemp = sepPtr;
+          sepPtr = this.newGlobalStringEmit("").name;
+          sepTemp = sepPtr;
         }
 
         const val = this.newTemp();
 
-this.emit(
-  `${val} = call ptr @_zen_list_join(ptr ${listPtr}, ptr ${sepPtr})`,
-);
+        this.emit(
+          `${val} = call ptr @_zen_list_join(ptr ${listPtr}, ptr ${sepPtr})`,
+        );
 
-if (sepTemp) {
-  this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-  this.emit(`call void @zen_release(ptr ${sepTemp})`);
-}
+        if (sepTemp) {
+          this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.emit(`call void @zen_release(ptr ${sepTemp})`);
+        }
 
-return {
-  ptr: val,
-  type: "string",
-  llvmType: "ptr",
-  local: [],
-  global: [],
-  isTemp: true,
-};
+        return {
+          ptr: val,
+          type: "string",
+          llvmType: "ptr",
+          local: [],
+          global: [],
+          isTemp: true,
+        };
       }
 
       case "remove": {
@@ -3769,10 +3833,10 @@ return {
         this.emit(`call void @${fnName}(ptr ${listPtr}, ${llvmType} ${value})`);
 
         if (expType === "string" && (arg.isTemp || arg.kind === "literal")) {
-  this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-  this.emit(`call void @zen_release(ptr ${value})`);
+          this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          this.emit(`call void @zen_release(ptr ${value})`);
         }
-        
+
         return {
           ptr: null,
           type: "void",
@@ -4208,7 +4272,7 @@ return {
     const listPtr = this.newTemp();
     this.emit(`${listPtr} = call ptr @_zen_list_new(i64 ${elementSize})`);
 
-        this.declareOneTime(
+    this.declareOneTime(
       "zen_list_set_meta",
       "declare void @_zen_list_set_meta(ptr, i32, i32)",
     );
@@ -4217,7 +4281,11 @@ return {
       `call void @_zen_list_set_meta(ptr ${listPtr}, i32 ${this.getListDepth(elementGeneric)}, i32 ${this.getListTypeCode(this.getDeepestGeneric(elementGeneric))})`,
     );*/
 
-    this.emitListMeta(listPtr, this.getListDepth(elementGeneric), this.getDeepestGeneric(elementGeneric));
+    this.emitListMeta(
+      listPtr,
+      this.getListDepth(elementGeneric),
+      this.getDeepestGeneric(elementGeneric),
+    );
 
     const pushPtrValue = (valuePtr) => {
       const tmp = this.newTemp();
@@ -4277,12 +4345,12 @@ return {
     return listPtr;
   }
 
-    storeHandle(addr, val) {
+  storeHandle(addr, val) {
     const old = this.newTemp();
     this.emit(`${old} = load ptr, ptr ${addr}`);
     this.emit(`store ptr ${val}, ptr ${addr}`);
     this.releasePtr(old);
-    }
+  }
 
   emitStructLiteral(
     structName,
@@ -4362,7 +4430,7 @@ return {
           field.generic,
           { structName, fieldName: prop.key },
         );
-        
+
         const oldList = this.newTemp();
         this.emit(`${oldList} = load ptr, ptr ${fieldPtr}`);
         this.emit(`store ptr ${listPtr}, ptr ${fieldPtr}`);
@@ -4456,7 +4524,8 @@ return {
           this.emit(`store ptr ${hv}, ptr ${fieldPtr}`);
           this.releasePtr(oldF);
           continue;
-        }this.declareOneTime(
+        }
+        this.declareOneTime(
           "llvm.memcpy.p0.p0.i64",
           "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
         );
@@ -4476,8 +4545,7 @@ return {
         this.emit(`${rhsPtr} = load ptr, ptr ${expr.ptr}`);
       }
 
-        if (!isListField && field.type === "string") {
-        
+      if (!isListField && field.type === "string") {
         if (expr.isVarRef) {
           this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
           this.emit(`call void @zen_retain(ptr ${rhsPtr})`);
@@ -4488,9 +4556,9 @@ return {
         this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
         this.emit(`call void @zen_release(ptr ${old})`);
         continue;
-            }
+      }
 
-            if (isListField) {
+      if (isListField) {
         if (!(expr.isListLiteral || expr.isDirectCall || expr.isTemp)) {
           this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
           this.emit(`call void @zen_retain(ptr ${rhsPtr})`);
@@ -4501,8 +4569,8 @@ return {
         this.declareOneTime("zen_release", "declare void @zen_release(ptr)");
         this.emit(`call void @zen_release(ptr ${oldL})`);
         continue;
-            }
-      
+      }
+
       this.emit(`store ${field.llvmType} ${rhsPtr}, ptr ${fieldPtr}`);
     }
 
@@ -4651,7 +4719,13 @@ return {
     this.registerBuiltInStructs("TcpServer", [], { opaque: true });
   }
 
-  allocStructStorage(node, structInfo, structName, globalScope, allocate = true) {
+  allocStructStorage(
+    node,
+    structInfo,
+    structName,
+    globalScope,
+    allocate = true,
+  ) {
     // speacial case for Map
 
     if (structName === "Map") {
@@ -4708,7 +4782,7 @@ return {
     basePtr,
     node,
     obj,
-    fieldAddr = null
+    fieldAddr = null,
   ) {
     const method = BUILTIN_STRUCT_METHODS?.[structName]?.[methodName];
 
@@ -4875,17 +4949,17 @@ return {
     );
 
     const freeTempArgs = () => {
-  if (!tempStrArgs.length) return;
-  this.declareOneTime(
-    "_zen_string_free",
-    "declare void @_zen_string_free(ptr)",
-  );
-  for (const p of tempStrArgs) {
-    local.push(`call void @_zen_string_free(ptr ${p})`);
-  }
-};
+      if (!tempStrArgs.length) return;
+      this.declareOneTime(
+        "_zen_string_free",
+        "declare void @_zen_string_free(ptr)",
+      );
+      for (const p of tempStrArgs) {
+        local.push(`call void @_zen_string_free(ptr ${p})`);
+      }
+    };
 
-     if (method.storeResult) {
+    if (method.storeResult) {
       const temp = this.newTemp();
       local.push(`${temp} = call ptr @${fnName}(${callArgs.join(", ")})`);
       const target = fieldAddr ?? obj.ptr;
@@ -4898,7 +4972,7 @@ return {
       } else {
         local.push(`store ptr ${temp}, ptr ${target}`);
       }
-      freeTempArgs()
+      freeTempArgs();
 
       return {
         ptr: null,
@@ -4907,14 +4981,14 @@ return {
         local,
         global,
         isVarRef: false,
-        needsLoad: false
+        needsLoad: false,
       };
     }
 
     if (method.returnType === "void") {
       local.push(`call void @${fnName}(${callArgs.join(", ")})`);
 
-      freeTempArgs()
+      freeTempArgs();
 
       return {
         ptr: null,
@@ -4923,7 +4997,7 @@ return {
         local,
         global,
         isVarRef: false,
-        needsLoad: false
+        needsLoad: false,
       };
     }
 
@@ -4933,7 +5007,7 @@ return {
       `${temp} = call ${llvmReturn} @${fnName}(${callArgs.join(", ")})`,
     );
 
-    freeTempArgs()
+    freeTempArgs();
 
     if (structName === "Map" && methodName === "getList") {
       const normalizedGeneric = this.normalizeGeneric(node.generic);
@@ -4949,7 +5023,7 @@ return {
         needsLoad: false,
         isDirectCall: true,
         isList: true,
-        generic: normalizedGeneric
+        generic: normalizedGeneric,
       };
     }
 
@@ -4967,7 +5041,7 @@ return {
         isVarRef: false,
         needsLoad: false,
         isDirectCall: true,
-        isList: true
+        isList: true,
       };
     }
 
@@ -4981,7 +5055,7 @@ return {
       isStruct,
       isTemp:
         (isStruct && this.isArcHandle(method.returnType)) ||
-        (method.returnType === "string" && !method.returnsBorrowed)
+        (method.returnType === "string" && !method.returnsBorrowed),
     };
   }
 
@@ -5300,7 +5374,9 @@ return {
   getTargetInfo() {
     if (this.stdlibMode) return null;
     try {
-      const ir = execSync("clang -emit-llvm -S -x c - -o -", { input: "" }).toString();
+      const ir = execSync("clang -emit-llvm -S -x c - -o -", {
+        input: "",
+      }).toString();
 
       return {
         triple: ir.match(/target triple = "([^"]+)"/)?.[1] || false,
@@ -5557,15 +5633,14 @@ return {
     return { ctx, trampolineName };
   }
 
-    usesThis(node) {
+  usesThis(node) {
     if (!node || typeof node !== "object") return false;
     if (node.type === "THIS") return true;
     return Object.values(node).some((v) => this.usesThis(v));
-    }
+  }
 
   applyFieldInitializers(ptr, structName, structInfo) {
     for (const field of structInfo.layout) {
-        
       const fieldPtr = this.newTemp();
 
       this.emit(
@@ -5602,7 +5677,7 @@ return {
 
           this.emit(`${listPtr} = call ptr @_zen_list_new(i64 ${elementSize})`);
 
-            this.declareOneTime(
+          this.declareOneTime(
             "zen_list_set_meta",
             "declare void @_zen_list_set_meta(ptr, i32, i32)",
           );
@@ -5771,8 +5846,13 @@ return {
       const expr = this.expr.handleExpression(field.value, false, structName);
 
       this.emitExpr(expr);
-      
-    if (!field.isList && field.type !== "Ptr" && this.hasStruct(field.type) && !this.getStruct(field.type).isOpaque) {
+
+      if (
+        !field.isList &&
+        field.type !== "Ptr" &&
+        this.hasStruct(field.type) &&
+        !this.getStruct(field.type).isOpaque
+      ) {
         this.declareOneTime(
           "llvm.memcpy.p0.p0.i64",
           "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
@@ -5881,7 +5961,6 @@ return {
   }
 
   typeDepth(x) {
-    
     const p = this.parseType(this.typeOf(x));
     return p ? p.depth : 0;
   }

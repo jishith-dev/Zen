@@ -6,7 +6,10 @@ import { performance } from "node:perf_hooks";
 import { ModuleFiles } from "../src/codegen/lib/moduleFiles.js";
 import readline from "readline";
 import crypto from "crypto";
-import { fetchRemoteSync, remoteModuleName } from "../src/codegen/lib/remote.js";
+import {
+  fetchRemoteSync,
+  remoteModuleName,
+} from "../src/codegen/lib/remote.js";
 
 export class Compiler {
   constructor(args, optFlag) {
@@ -635,7 +638,9 @@ export class Compiler {
       process.exit(1);
     }
 
-    this.moduleFiles.baseDir = entryUrl ? path.dirname(file) : this.PROJECT_ROOT;
+    this.moduleFiles.baseDir = entryUrl
+      ? path.dirname(file)
+      : this.PROJECT_ROOT;
     this.moduleFiles.projectRoot = this.PROJECT_ROOT;
     this.moduleFiles.baseUrl = entryUrl;
     this.moduleFiles.startCompiling(file, this.source);
@@ -711,7 +716,7 @@ export class Compiler {
       "httpRuntime",
       "jsonRuntime",
       "tcp",
-      "zenArc"
+      "zenArc",
     ];
 
     const runtimeObjs = [this.ensureRuntimeArchive(runtimeDir, runtimeFiles)];
@@ -798,11 +803,16 @@ export class Compiler {
       linkArgs.push("-Wl,--as-needed");
     }
     linkArgs.push("-lcurl");
-if (this.isWindows) {
-  linkArgs.push("-Wl,-Bstatic,-lcrypto,-Bdynamic", "-lws2_32", "-lgdi32", "-lcrypt32");
-} else {
-  linkArgs.push("-lcrypto");
-}
+    if (this.isWindows) {
+      linkArgs.push(
+        "-Wl,-Bstatic,-lcrypto,-Bdynamic",
+        "-lws2_32",
+        "-lgdi32",
+        "-lcrypt32",
+      );
+    } else {
+      linkArgs.push("-lcrypto");
+    }
 
     linkArgs.push("-o");
     linkArgs.push(outputExe);

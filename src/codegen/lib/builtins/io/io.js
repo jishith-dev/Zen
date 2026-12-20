@@ -212,7 +212,7 @@ export class IO {
       }
 
       const expr = this.expr.handleExpression(args[0]);
-      
+
       const displayType = expr?.isList ? "List" : expr.type;
 
       if (expr.type !== "string" || expr.isList) {

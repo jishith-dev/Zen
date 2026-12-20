@@ -537,7 +537,6 @@ export class Lexer {
         result += expStr;
         hasDot = true;
       } else {
-        
         this.pos = savedPos;
         this.line = savedLine;
         this.column = savedColumn;

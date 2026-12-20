@@ -277,7 +277,7 @@ export class Call {
           nativeReturnABI: BUILTIN_STRUCT_ABI.includes(returnType),
           isThread: false,
           isDeclaration: false,
-          isExtern: false
+          isExtern: false,
         };
         this.IRB.anonymFunctions.set(arg.name, data);
         val = this.func.handleFunction(arg, true);
@@ -457,7 +457,12 @@ export class Call {
 
       // declared type vs inferred type check
       const isListRest = expectedType === "List";
-      if (!isListRest && expectedType && inferredType && expectedType !== inferredType) {
+      if (
+        !isListRest &&
+        expectedType &&
+        inferredType &&
+        expectedType !== inferredType
+      ) {
         this.IRB.emitError(
           "TypeError",
           `Rest parameter expects ${expectedType} but got ${inferredType}`,
@@ -468,7 +473,7 @@ export class Call {
       for (const a of restArgs) {
         const t = a.type;
 
-       if (!isListRest && expectedType && t !== expectedType) {
+        if (!isListRest && expectedType && t !== expectedType) {
           this.IRB.emitError(
             "TypeError",
             `Rest parameter expects ${expectedType} but got ${t}`,
@@ -498,26 +503,28 @@ export class Call {
 
       for (let i = 0; i < count; i++) {
         const a = restArgs[i];
-       if (a.isList && !isListRest) {
+        if (a.isList && !isListRest) {
           argStr.push(`ptr ${a.ptr}`);
           continue;
         }
 
-       if (inferredType === "string") {
+        if (inferredType === "string") {
           if (a.isTemp || a.kind === "literal") {
             a.isTemp = false;
             a.kind = "moved";
           } else {
-            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+            this.IRB.declareOneTime(
+              "zen_retain",
+              "declare void @zen_retain(ptr)",
+            );
             local.push(`call void @zen_retain(ptr ${a.ptr})`);
           }
         }
-        
+
         const tmp = this.IRB.newTemp();
 
         this.IRB.emitAlloca(tmp, llvmType);
 
-        
         if (!a.isStruct) local.push(`store ${llvmType} ${a.ptr}, ptr ${tmp}`);
 
         local.push(
@@ -570,10 +577,13 @@ export class Call {
             `call void ${target}(ptr sret(%${fn.returnType}) ${tmp}, ${argStr.join(", ")})`,
           );
 
-                    if (inferredType === "string") {
-            this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+          if (inferredType === "string") {
+            this.IRB.declareOneTime(
+              "zen_release",
+              "declare void @zen_release(ptr)",
+            );
             local.push(`call void @zen_release(ptr ${listPtr})`);
-                    }
+          }
 
           callTmp = tmp;
 
@@ -612,10 +622,13 @@ export class Call {
             local.push(`call void ${target}(${argStr.join(", ")})`);
           }
 
-            if (inferredType === "string") {
-          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-          local.push(`call void @zen_release(ptr ${listPtr})`);
-            }
+          if (inferredType === "string") {
+            this.IRB.declareOneTime(
+              "zen_release",
+              "declare void @zen_release(ptr)",
+            );
+            local.push(`call void @zen_release(ptr ${listPtr})`);
+          }
 
           for (const a of args) {
             if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
@@ -638,10 +651,13 @@ export class Call {
           `${callTmp} = call ${llvmRetType} ${target}(${argStr.join(", ")})`,
         );
 
-                if (inferredType === "string") {
-          this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+        if (inferredType === "string") {
+          this.IRB.declareOneTime(
+            "zen_release",
+            "declare void @zen_release(ptr)",
+          );
           local.push(`call void @zen_release(ptr ${listPtr})`);
-                }
+        }
 
         for (const a of args) {
           if (a.type === "string" && (a.isTemp || a.kind === "literal")) {
@@ -683,7 +699,7 @@ export class Call {
         isList,
         isStruct,
         isDirectCall: true,
-        isTemp: !isList && fn.returnType === "string"
+        isTemp: !isList && fn.returnType === "string",
       };
     }
 
@@ -729,7 +745,7 @@ export class Call {
       // STRUCT RETURN
 
       this.IRB.releaseTempStructArgs(args, local);
-      
+
       if (isNativeABI) {
         const tmp = this.IRB.newTemp();
 
@@ -863,7 +879,6 @@ export class Call {
     if (asStatement) {
       this.IRB.emit(local.join("\n"));
       this.IRB.globals.push(global.join("\n"));
-            
     }
 
     const isList = fn.returnType === "List";
@@ -889,7 +904,7 @@ export class Call {
       isList,
       isStruct,
       isDirectCall: true,
-      isTemp: !isList && fn.returnType === "string"
+      isTemp: !isList && fn.returnType === "string",
     };
   }
 
@@ -907,7 +922,7 @@ export class Call {
       nativeReturnABI: false,
       isThread: false,
       isDeclaration: false,
-      isExtern: false
+      isExtern: false,
     });
 
     return this.func.handleFunction(arg, true);

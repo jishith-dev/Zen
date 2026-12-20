@@ -61,7 +61,7 @@ export class Module {
       this.IRB.emitError("ImportError", "import requires source", node);
     }
 
-      const symbolName = remoteUrl
+    const symbolName = remoteUrl
       ? remoteModuleName(remoteUrl)
       : path
           .relative(this.moduleFiles.projectRoot || process.cwd(), source)

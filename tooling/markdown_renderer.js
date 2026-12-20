@@ -18,9 +18,7 @@ const ANSI = {
 const c = (color, text) => `${ANSI[color]}${text}${ANSI.reset}`;
 
 function renderInline(text) {
-
   text = text.replace(/\x1b\[[0-9;]*m/g, "");
-
 
   const codeParts = [];
   text = text.replace(/`([^`]+)`/g, (_, code) => {

@@ -48,7 +48,7 @@ export class Type {
       isConstant: true,
       local: [],
       global: [],
-      isTemp: true
+      isTemp: true,
     };
   }
 
@@ -75,7 +75,7 @@ export class Type {
       );
     }
     const cast = this.IRB.castExpression(expr, "int", "Int", node);
-    
+
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
     return {
@@ -112,7 +112,7 @@ export class Type {
       );
     }
     const cast = this.IRB.castExpression(expr, "long", "Long", node);
-    
+
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
     return {
@@ -184,7 +184,7 @@ export class Type {
     this.IRB.emitExpr(expr);
 
     const cast = this.IRB.castExpression(expr, "double", "Double", node);
-    
+
     this.IRB.cleanupBuiltinStringTemps([expr]);
 
     return {
@@ -270,7 +270,7 @@ export class Type {
       global: [],
       isConstant: true,
       postOrPrefix: false,
-      isTemp: expr.type !== "string"
+      isTemp: expr.type !== "string",
     };
   }
 
@@ -307,7 +307,7 @@ export class Type {
       global: [],
       isConstant: true,
       postOrPrefix: false,
-      isTemp: expr.type !== "string"
+      isTemp: expr.type !== "string",
     };
   }
 

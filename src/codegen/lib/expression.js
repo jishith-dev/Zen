@@ -99,7 +99,6 @@ export class Expression {
     // variable reference
 
     if (node.type === "variable") {
-
       const data = this.IRB.getVar(node.name, node);
 
       // check if its array so no need to load. we can load in array access
@@ -147,7 +146,7 @@ export class Expression {
         isRet: data?.isRet,
         isFunction: data?.isFunction,
         params: data?.params,
-        returnType: data?.returnType
+        returnType: data?.returnType,
       };
     }
 
@@ -311,8 +310,11 @@ export class Expression {
               const tmp = this.IRB.newTemp();
               this.IRB.emitAlloca(tmp, `ptr`);
               this.IRB.emit(`store ptr ${listVal}, ptr ${tmp}`);
-              this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
+              this.IRB.declareOneTime(
+                "zen_retain",
+                "declare void @zen_retain(ptr)",
+              );
+              this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               this.IRB.emit(
                 `call void @_zen_list_push(ptr ${listPtr}, ptr ${tmp})`,
               );
@@ -373,7 +375,8 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 this.IRB.emit(`${hv} = load ptr, ptr ${p}`);
                 this.IRB.retainPtr(hv);
               }
-              this.IRB.emit(`call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`,
+              this.IRB.emit(
+                `call void @_zen_list_push(ptr ${listPtr}, ptr ${p})`,
               );
               return;
             }
@@ -401,10 +404,13 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
           this.IRB.emitAlloca(tmp, `${elementLLVM}`);
 
           if (expr.type === "string" && !expr.isList && expr.isVarRef) {
-  this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-  this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
+            this.IRB.declareOneTime(
+              "zen_retain",
+              "declare void @zen_retain(ptr)",
+            );
+            this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
           }
-          
+
           let valueToStore = expr.ptr;
 
           this.IRB.emit(`store ${elementLLVM} ${valueToStore}, ptr ${tmp}`);
@@ -632,12 +638,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               generic: fieldInfo?.generic,
             };
 
-            return this.IRB.handleListProperty(
-              t,
-              fakeObject,
-              node.field,
-              node
-            );
+            return this.IRB.handleListProperty(t, fakeObject, node.field, node);
           }
 
           if (!this.IRB.hasStruct(structName)) {
@@ -692,7 +693,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 basePtr,
                 node,
                 object,
-                fieldAddr
+                fieldAddr,
               );
 
               if (builtin) {
@@ -805,15 +806,14 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                   nativeReturnABI: BUILTIN_STRUCT_ABI.includes(returnType),
                   isThread: false,
                   isDeclaration: false,
-                  isExtern: false
+                  isExtern: false,
                 };
 
                 this.IRB.anonymFunctions.set(argNode.name, data);
 
                 arg = this.func.handleFunction(argNode, true);
-                } else if (argNode.type === "STRUCT_LITERAL") {
-                const sType =
-                  fn.params[i]?.type?.type || fn.params[i]?.type;
+              } else if (argNode.type === "STRUCT_LITERAL") {
+                const sType = fn.params[i]?.type?.type || fn.params[i]?.type;
                 arg = {
                   ...this.IRB.emitStructLiteral(sType, argNode),
                   type: sType,
@@ -919,7 +919,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               }
 
               // Validate rest argument types
-                            const firstArg = callArgs[restIndex];
+              const firstArg = callArgs[restIndex];
               const inferredType = firstArg?.type;
 
               if (
@@ -935,7 +935,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               }
 
               for (let i = 0; i < restArgs.length; i++) {
-                                const arg = callArgs[restIndex + i];
+                const arg = callArgs[restIndex + i];
 
                 if (expectedType && arg.type !== expectedType) {
                   this.IRB.emitError(
@@ -955,15 +955,20 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               local.push(
                 `${listPtr} = call ptr @_zen_list_new(i64 ${elementSize})`,
               );
-                  this.IRB.declareOneTime("zen_list_set_meta", "declare void @_zen_list_set_meta(ptr, i32, i32)");
+              this.IRB.declareOneTime(
+                "zen_list_set_meta",
+                "declare void @_zen_list_set_meta(ptr, i32, i32)",
+              );
               if (inferredType === "string") {
-                local.push(`call void @_zen_list_set_meta(ptr ${listPtr}, i32 1, i32 ${this.IRB.getListTypeCode("string")})`);
+                local.push(
+                  `call void @_zen_list_set_meta(ptr ${listPtr}, i32 1, i32 ${this.IRB.getListTypeCode("string")})`,
+                );
               }
               restListPtr = listPtr;
               restIsString = inferredType === "string";
 
               for (const restNode of restArgs) {
-                    const arg = callArgs[restIndex + restArgs.indexOf(restNode)];
+                const arg = callArgs[restIndex + restArgs.indexOf(restNode)];
 
                 if (arg.isList) {
                   args.push(`ptr ${arg.ptr}`);
@@ -995,12 +1000,13 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                     arg.isTemp = false;
                     arg.kind = "moved";
                   } else {
-                    this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+                    this.IRB.declareOneTime(
+                      "zen_retain",
+                      "declare void @zen_retain(ptr)",
+                    );
                     local.push(`call void @zen_retain(ptr ${value})`);
                   }
                 }
-
-                
               }
 
               args.splice(1 + restIndex, restArgs.length);
@@ -1029,17 +1035,26 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 local.push(
                   `call void @_zen_thread(ptr @${trampolineName}, ptr ${ctx})`,
                 );
-             } else {
+              } else {
                 local.push(`call void @${possibleMethod}(${args.join(", ")})`);
                 this.IRB.freeTempStringArgs(callArgs, local);
-                            if (restIsString) {
-              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-              local.push(`call void @zen_release(ptr ${restListPtr})`);
-                            }
+                if (restIsString) {
+                  this.IRB.declareOneTime(
+                    "zen_release",
+                    "declare void @zen_release(ptr)",
+                  );
+                  local.push(`call void @zen_release(ptr ${restListPtr})`);
+                }
                 if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
               }
 
-             this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
+              this.IRB.releaseTempBase(
+                object,
+                basePtr,
+                structName,
+                fields,
+                local,
+              );
 
               return {
                 ptr: null,
@@ -1071,11 +1086,20 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 `${tmp} = call ptr @${possibleMethod}(${args.join(", ")})`,
               );
               this.IRB.freeTempStringArgs(callArgs, local);
-            if (restIsString) {
-              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-              local.push(`call void @zen_release(ptr ${restListPtr})`);
-            }
-             this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
+              if (restIsString) {
+                this.IRB.declareOneTime(
+                  "zen_release",
+                  "declare void @zen_release(ptr)",
+                );
+                local.push(`call void @zen_release(ptr ${restListPtr})`);
+              }
+              this.IRB.releaseTempBase(
+                object,
+                basePtr,
+                structName,
+                fields,
+                local,
+              );
 
               return {
                 ptr: tmp,
@@ -1085,7 +1109,8 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 isVarRef: false,
                 isTemp: true,
                 local,
-                global: [],};
+                global: [],
+              };
             }
 
             // sret
@@ -1100,14 +1125,23 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
                 `call void @${possibleMethod}(${sretArgs.join(", ")})`,
               );
               this.IRB.freeTempStringArgs(callArgs, local);
-                          if (restIsString) {
-              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
-              local.push(`call void @zen_release(ptr ${restListPtr})`);
-                          }
+              if (restIsString) {
+                this.IRB.declareOneTime(
+                  "zen_release",
+                  "declare void @zen_release(ptr)",
+                );
+                local.push(`call void @zen_release(ptr ${restListPtr})`);
+              }
               if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
 
-              this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
-              
+              this.IRB.releaseTempBase(
+                object,
+                basePtr,
+                structName,
+                fields,
+                local,
+              );
+
               return {
                 ptr: tmp,
                 type: fn.returnType.type,
@@ -1128,13 +1162,22 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               `${tmp} = call ${retType} @${possibleMethod}(${args.join(", ")})`,
             );
             this.IRB.freeTempStringArgs(callArgs, local);
-              if (restIsString) {
-              this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+            if (restIsString) {
+              this.IRB.declareOneTime(
+                "zen_release",
+                "declare void @zen_release(ptr)",
+              );
               local.push(`call void @zen_release(ptr ${restListPtr})`);
-              }
+            }
             if (fn?.isMethod) this.IRB.releaseTempListArgs(callArgs, local);
 
-            this.IRB.releaseTempBase(object, basePtr, structName, fields, local);
+            this.IRB.releaseTempBase(
+              object,
+              basePtr,
+              structName,
+              fields,
+              local,
+            );
 
             const isList = fn.returnType.type === "List";
 
@@ -1234,10 +1277,13 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
             "%ZenList = type { ptr, i32, i32, i64, i32, i32 }",
           );
 
-              if (object?.isTemp && object?.isStruct && !object?.fromParam) {
+          if (object?.isTemp && object?.isStruct && !object?.fromParam) {
             const lv = this.IRB.newTemp();
             this.IRB.emit(`${lv} = load ptr, ptr ${basePtr}`);
-            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+            this.IRB.declareOneTime(
+              "zen_retain",
+              "declare void @zen_retain(ptr)",
+            );
             this.IRB.emit(`call void @zen_retain(ptr ${lv})`);
             this.IRB.releaseStructFields(object.ptr, object.type);
             return {
@@ -1252,7 +1298,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               generic: fieldInfo.generic,
               needsLoad: false,
             };
-              }
+          }
 
           return {
             ptr: basePtr,
@@ -1316,7 +1362,10 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
         // field of a temporary struct: hand out an owned string, drop the temp's references
         if (object?.isTemp && object?.isStruct && !object?.fromParam) {
           if (structName === "string") {
-            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+            this.IRB.declareOneTime(
+              "zen_retain",
+              "declare void @zen_retain(ptr)",
+            );
             local.push(`call void @zen_retain(ptr ${val})`);
           }
           this.IRB.releaseStructFields(object.ptr, object.type, local);
@@ -1364,12 +1413,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
 
         o.name = base?.array?.o?.name;
 
-        return this.IRB.handleListProperty(
-          listPtr,
-          o,
-          field,
-          node
-        );
+        return this.IRB.handleListProperty(listPtr, o, field, node);
       }
 
       let fieldInfo;
@@ -1439,28 +1483,19 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
       }
 
       //  normal scalar load
-        const val = this.IRB.newTemp();
-        local.push(`${val} = load ${finalType}, ptr ${basePtr}`);
+      const val = this.IRB.newTemp();
+      local.push(`${val} = load ${finalType}, ptr ${basePtr}`);
 
-        // field of a temporary struct: hand out an owned string, drop the temp's references
-        if (object?.isTemp && object?.isStruct && !object?.fromParam) {
-          if (structName === "string") {
-            this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
-            local.push(`call void @zen_retain(ptr ${val})`);
-          }
-          this.IRB.releaseStructFields(object.ptr, object.type, local);
-          return {
-            ptr: val,
-            addr: basePtr,
-            type: structName,
-            llvmType: finalType,
-            local,
-            global: [],
-            isVarRef: false,
-            isTemp: structName === "string",
-          };
+      // field of a temporary struct: hand out an owned string, drop the temp's references
+      if (object?.isTemp && object?.isStruct && !object?.fromParam) {
+        if (structName === "string") {
+          this.IRB.declareOneTime(
+            "zen_retain",
+            "declare void @zen_retain(ptr)",
+          );
+          local.push(`call void @zen_retain(ptr ${val})`);
         }
-
+        this.IRB.releaseStructFields(object.ptr, object.type, local);
         return {
           ptr: val,
           addr: basePtr,
@@ -1468,8 +1503,20 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
           llvmType: finalType,
           local,
           global: [],
-          isVarRef: true,
+          isVarRef: false,
+          isTemp: structName === "string",
         };
+      }
+
+      return {
+        ptr: val,
+        addr: basePtr,
+        type: structName,
+        llvmType: finalType,
+        local,
+        global: [],
+        isVarRef: true,
+      };
     }
 
     if (node.type === "ARRAY_ACCESS") {
@@ -1561,15 +1608,21 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
             this.IRB.getStruct(base.type)?.isBuiltin &&
             this.IRB.getStruct(base.type)?.isOpaque;
 
-                    if (base.isDirectCall && !isStruct) {
+          if (base.isDirectCall && !isStruct) {
             const ll = isNested ? "ptr" : this.IRB.getLLVMType(base.type);
             const elem = this.IRB.newTemp();
             local.push(`${elem} = load ${ll}, ptr ${elemPtr}`);
             if (ll === "ptr") {
-              this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+              this.IRB.declareOneTime(
+                "zen_retain",
+                "declare void @zen_retain(ptr)",
+              );
               local.push(`call void @zen_retain(ptr ${elem})`);
             }
-            this.IRB.declareOneTime("zen_release", "declare void @zen_release(ptr)");
+            this.IRB.declareOneTime(
+              "zen_release",
+              "declare void @zen_release(ptr)",
+            );
             local.push(`call void @zen_release(ptr ${listTemp})`);
             return {
               ptr: elem,
@@ -1584,7 +1637,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               isStruct: false,
               needsLoad: false,
             };
-                    }
+          }
 
           return {
             ptr: elemPtr,
@@ -1643,7 +1696,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
             needsLoad: false,
             local: base.local || [],
             global: [],
-            isTemp: true
+            isTemp: true,
           };
         }
 
@@ -1712,7 +1765,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
         generic: final?.generic,
         needsLoad: final.needsLoad,
         isListAccess: final?.isListAccess,
-        isTemp: final?.isTemp
+        isTemp: final?.isTemp,
       };
     }
 
@@ -2111,16 +2164,17 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
     //   RECURSIVE RESOLVE
 
     const resolve = (n) => {
-  if (!n) this.IRB.emitError("InternalError", "resolve node is empty");
-  if (n.type === "BINARY_EXPRESSION" || n.type === "UNARY_EXPRESSION") {
-    this.IRB.containsUnary(n);
-  }
-  const r = n.type === "CALL"
-    ? this.call.handleCall(n, false, globalScope)
-    : this.handleExpression(n, globalScope);
-  this.IRB.emitExpr(r);
-  return r;
-};
+      if (!n) this.IRB.emitError("InternalError", "resolve node is empty");
+      if (n.type === "BINARY_EXPRESSION" || n.type === "UNARY_EXPRESSION") {
+        this.IRB.containsUnary(n);
+      }
+      const r =
+        n.type === "CALL"
+          ? this.call.handleCall(n, false, globalScope)
+          : this.handleExpression(n, globalScope);
+      this.IRB.emitExpr(r);
+      return r;
+    };
 
     let lPtr = null;
     let rPtr = null;
@@ -2232,7 +2286,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               null,
               true,
             );
-            
+
             leftPtr = cExpr.ptr;
 
             LNode.ptr = cExpr.ptr;
@@ -2264,7 +2318,7 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
               null,
               true,
             );
-            
+
             rightPtr = cExpr.ptr;
 
             RNode.ptr = cExpr.ptr;
@@ -2342,14 +2396,14 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
         const cmp = this.IRB.newTemp();
         local.push(`${cmp} = call i32 @strcmp(ptr ${l}, ptr ${r})`);
 
-      if (lIsTemp || rIsTemp) {
+        if (lIsTemp || rIsTemp) {
           this.IRB.declareOneTime(
             "_zen_string_free",
             "declare void @_zen_string_free(ptr)",
           );
           if (lIsTemp) local.push(`call void @_zen_string_free(ptr ${l})`);
           if (rIsTemp) local.push(`call void @_zen_string_free(ptr ${r})`);
-      }
+        }
 
         // convert strcmp result boolean
         const boolPtr = this.IRB.newTemp();
@@ -2421,14 +2475,14 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
     };
 
     if (LOGICAL_OPS.includes(op)) {
-  const result = this.IRB.newTemp();
-  const rhsLabel = this.IRB.newLabel("rhs");
-  const skipLabel = this.IRB.newLabel("skip");
-  const endLabel = this.IRB.newLabel("end");
+      const result = this.IRB.newTemp();
+      const rhsLabel = this.IRB.newLabel("rhs");
+      const skipLabel = this.IRB.newLabel("skip");
+      const endLabel = this.IRB.newLabel("end");
 
-  const LNode = resolve(node.left);
+      const LNode = resolve(node.left);
 
-  if (LNode?.isList) {
+      if (LNode?.isList) {
         this.IRB.emitError(
           "TypeError",
           "Binary operations on lists are not supported",
@@ -2443,18 +2497,18 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
           node?.left,
         );
       }
-  
-  this.IRB.emitExpr(LNode);              
-  const lBool = this.IRB.toBool(LNode.ptr, LNode.type, node);
 
-  this.IRB.emit(
-    op === "&&"
-      ? `br i1 ${lBool}, label %${rhsLabel}, label %${skipLabel}`
-      : `br i1 ${lBool}, label %${skipLabel}, label %${rhsLabel}`,
-  );
+      this.IRB.emitExpr(LNode);
+      const lBool = this.IRB.toBool(LNode.ptr, LNode.type, node);
 
-  this.IRB.emit(`${rhsLabel}:`);
-  const RNode = resolve(node.right);
+      this.IRB.emit(
+        op === "&&"
+          ? `br i1 ${lBool}, label %${rhsLabel}, label %${skipLabel}`
+          : `br i1 ${lBool}, label %${skipLabel}, label %${rhsLabel}`,
+      );
+
+      this.IRB.emit(`${rhsLabel}:`);
+      const RNode = resolve(node.right);
 
       if (RNode?.isList) {
         this.IRB.emitError(
@@ -2471,28 +2525,32 @@ this.IRB.emit(`call void @zen_retain(ptr ${listVal})`);
           node?.right,
         );
       }
-      
-  this.IRB.emitExpr(RNode);              
-  const rBool = this.IRB.toBool(RNode.ptr, RNode.type, node);
-  const rEndLabel = this.IRB.newLabel("rhs_end");
-  this.IRB.emit(`br label %${rEndLabel}`);
-  this.IRB.emit(`${rEndLabel}:`);
-  this.IRB.emit(`br label %${endLabel}`);
 
-  this.IRB.emit(`${skipLabel}:`);
-  this.IRB.emit(`br label %${endLabel}`);
+      this.IRB.emitExpr(RNode);
+      const rBool = this.IRB.toBool(RNode.ptr, RNode.type, node);
+      const rEndLabel = this.IRB.newLabel("rhs_end");
+      this.IRB.emit(`br label %${rEndLabel}`);
+      this.IRB.emit(`${rEndLabel}:`);
+      this.IRB.emit(`br label %${endLabel}`);
 
-  this.IRB.emit(`${endLabel}:`);
-  const skipValue = op === "&&" ? "false" : "true";
-  this.IRB.emit(
-    `${result} = phi i1 [ ${skipValue}, %${skipLabel} ], [ ${rBool}, %${rEndLabel} ]`
-  );
+      this.IRB.emit(`${skipLabel}:`);
+      this.IRB.emit(`br label %${endLabel}`);
 
-  return {
-    ptr: result, type: "bool", llvmType: "i1",
-    local: [], global: [],               
-    postOrPrefix: false, endLabel,
-  };
+      this.IRB.emit(`${endLabel}:`);
+      const skipValue = op === "&&" ? "false" : "true";
+      this.IRB.emit(
+        `${result} = phi i1 [ ${skipValue}, %${skipLabel} ], [ ${rBool}, %${rEndLabel} ]`,
+      );
+
+      return {
+        ptr: result,
+        type: "bool",
+        llvmType: "i1",
+        local: [],
+        global: [],
+        postOrPrefix: false,
+        endLabel,
+      };
     }
 
     const L = normalize(lType, lPtr, lKind);

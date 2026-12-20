@@ -117,10 +117,14 @@ export class Tests {
       console.log("─".repeat(50));
       console.log("");
 
-      const child = spawn(process.execPath, [process.argv[1], "run", pkgTestPath], {
-        stdio: "inherit",
-        cwd: pkgDir,
-      });
+      const child = spawn(
+        process.execPath,
+        [process.argv[1], "run", pkgTestPath],
+        {
+          stdio: "inherit",
+          cwd: pkgDir,
+        },
+      );
 
       await new Promise((resolve) => {
         child.on("close", (code) => {

@@ -687,10 +687,12 @@ export class Package {
         for (const [name, version] of Object.entries(config.dependencies)) {
           console.log(`Installing dependency ${name}@${version}...`);
 
-          
-          execSync(`"${process.execPath}" "${process.argv[1]}" install ${name}@${version}`, {
-            stdio: "inherit",
-          });
+          execSync(
+            `"${process.execPath}" "${process.argv[1]}" install ${name}@${version}`,
+            {
+              stdio: "inherit",
+            },
+          );
         }
       }
 
@@ -977,7 +979,10 @@ export class Package {
       const installArgs = dev ? "--branch dev -y" : "-y";
       execSync(
         `curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/${branch}/install.sh | bash -s -- ${installArgs}`,
-        { stdio: "inherit", shell: process.platform === "win32" ? "bash" : true },
+        {
+          stdio: "inherit",
+          shell: process.platform === "win32" ? "bash" : true,
+        },
       );
 
       fs.writeFileSync(stampFile, stamp);
@@ -1109,7 +1114,7 @@ export class Package {
           dependencies[importPath] = packageConfig.version;
         }
       }
-      
+
       const entry = config.main || config.bin;
 
       if (!entry) {

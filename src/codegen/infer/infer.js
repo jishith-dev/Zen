@@ -533,13 +533,17 @@ export class InferType {
       }
     }
 
-        if (base.type === "THIS" && !this.IRB.currentStruct) {
-      this.IRB.emitError("ReferenceError", "'this' used outside a struct method", node);
+    if (base.type === "THIS" && !this.IRB.currentStruct) {
+      this.IRB.emitError(
+        "ReferenceError",
+        "'this' used outside a struct method",
+        node,
+      );
     }
 
     let currentType =
       base.type === "THIS"
-        ? this.IRB.currentStruct?.name ?? this.IRB.currentStruct
+        ? (this.IRB.currentStruct?.name ?? this.IRB.currentStruct)
         : this.infer(base, context);
     let currentGeneric = null;
 
@@ -844,7 +848,7 @@ export class InferType {
             `too many indexes for list '${root.name}' (cannot index '${base}')`,
             node,
           );
-        return this.infer(node); 
+        return this.infer(node);
       }
 
       case "CALL": {
@@ -857,7 +861,7 @@ export class InferType {
             if (o?.startsWith("List<")) return o.slice(5, -1);
           }
 
-              const { base } = this.IRB.resolveMemberChain(node.callee);
+          const { base } = this.IRB.resolveMemberChain(node.callee);
           const nsv =
             base?.type === "variable"
               ? this.IRB.getVar(base.name, node.callee)

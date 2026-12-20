@@ -1317,7 +1317,7 @@ const BUILTIN_STRUCT_METHODS = {
     free: {
       returnType: "void",
       args: [],
-      llvmName: "_zen_ptr_free"
+      llvmName: "_zen_ptr_free",
     },
 
     loadInt: {
@@ -1427,7 +1427,7 @@ const BUILTIN_STRUCT_METHODS = {
       returnType: "void",
       args: ["int", "int"],
       llvmName: "_zen_ptr_fill",
-    }
+    },
   },
 
   Map: {
@@ -1554,8 +1554,8 @@ const BUILTIN_STRUCT_METHODS = {
       returnType: "void",
       args: ["string"],
       llvmName: "_zen_map_remove",
-    }
-  }
+    },
+  },
 };
 
 const BUILTIN_STRUCT_PROPS = {

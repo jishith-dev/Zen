@@ -84,7 +84,7 @@ export class FFI {
         `${t} = call ${llvmRet} (${fixedTypes}, ...) @${cSymbol}(${callArgs})`,
       );
 
-            let outPtr = t;
+      let outPtr = t;
       if (returnType === "string") {
         this.IRB.declareOneTime("_str_dup", "declare ptr @_str_dup(ptr)");
         outPtr = this.IRB.newTemp();

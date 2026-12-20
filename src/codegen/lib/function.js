@@ -160,12 +160,11 @@ export class HandleFunction {
 
       // update return type
 
-      if (fn.returnType && typeof fn.returnType === "object") fn.returnType.type = retType;
-        
+      if (fn.returnType && typeof fn.returnType === "object")
+        fn.returnType.type = retType;
       else fn.returnType = retType;
       this.IRB.getActiveFunction().returnType = retType;
 
-    
       const llvmReturnType = this.IRB.getLLVMType(retType);
 
       this.IRB.getActiveFunction().body.unshift(
@@ -313,7 +312,7 @@ export class HandleFunction {
         });
       }
 
-    /*  if (expr?.fromParam || expr?.isListLiteral || expr?.needsLoad === false) {
+      /*  if (expr?.fromParam || expr?.isListLiteral || expr?.needsLoad === false) {
         // param already holds list pointer
         this.IRB.emit(`ret ptr ${expr.ptr}`);
       } else {
@@ -323,17 +322,17 @@ export class HandleFunction {
         this.IRB.emit(`ret ptr ${t}`);
       }
 
-      return;*/ 
+      return;*/
       let retVal;
-if (expr?.fromParam || expr?.isListLiteral || expr?.needsLoad === false) {
-  retVal = expr.ptr;
-} else {
-  retVal = this.IRB.newTemp();
-  this.IRB.emit(`${retVal} = load ptr, ptr ${expr.ptr}`);
-}
-this.IRB.emitListReturnReleases(expr, retVal);
-this.IRB.emit(`ret ptr ${retVal}`);
-return;
+      if (expr?.fromParam || expr?.isListLiteral || expr?.needsLoad === false) {
+        retVal = expr.ptr;
+      } else {
+        retVal = this.IRB.newTemp();
+        this.IRB.emit(`${retVal} = load ptr, ptr ${expr.ptr}`);
+      }
+      this.IRB.emitListReturnReleases(expr, retVal);
+      this.IRB.emit(`ret ptr ${retVal}`);
+      return;
     }
 
     // type check
@@ -574,7 +573,7 @@ return;
             isGlobal: false,
             isList: true,
             fromParam: true,
-            needsLoad: false
+            needsLoad: false,
           }),
         );
       } else if (p?.isMethod) {
@@ -726,7 +725,10 @@ return;
         local.push(`store ${p.llvmType} ${p.temp}, ptr ${ptr}`);
 
         if (p.type === "string") {
-          this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
+          this.IRB.declareOneTime(
+            "zen_retain",
+            "declare void @zen_retain(ptr)",
+          );
           local.push(`call void @zen_retain(ptr ${p.temp})`);
           this.IRB.ownString(ptr);
         }
@@ -763,7 +765,7 @@ return;
     if (returnType === "void" && this.hasRet) {
       this.IRB.emitError(
         "TypeError",
-       `${isMethod ? "Method" : "Function"} '${isMethod ? `${node.structName}.${node.name}` : name}' has a void return type and cannot return a value`,
+        `${isMethod ? "Method" : "Function"} '${isMethod ? `${node.structName}.${node.name}` : name}' has a void return type and cannot return a value`,
         node,
       );
     }

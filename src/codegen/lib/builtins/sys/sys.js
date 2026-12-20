@@ -68,7 +68,7 @@ export class ZenSys {
         generic: { type: "List", generic: { type: "string" } },
         postOrPrefix: false,
         isTemp: true,
-        isDirectCall: true
+        isDirectCall: true,
       };
     }
 
@@ -111,7 +111,7 @@ export class ZenSys {
       local: [],
       global: [],
       postOrPrefix: false,
-      isTemp: returnType === "string"
+      isTemp: returnType === "string",
     };
   }
 }

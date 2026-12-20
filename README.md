@@ -4,16 +4,16 @@
 
 **Statically typed · AOT compiled · LLVM backend**
 <br>
-**Version 4.0.0-beta · Stable · December 2026**
+**Version 4.0.0-beta · Beta · December 2026**
 
-![Version](https://img.shields.io/badge/version-4.0.0-beta-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-4.0.0--beta-blue?style=for-the-badge)
 ![Status](https://img.shields.io/badge/status-beta-yellow?style=for-the-badge)
 ![Released](https://img.shields.io/badge/released-December%202026-orange?style=for-the-badge)
 ![LLVM](https://img.shields.io/badge/LLVM-20%2B-purple?style=for-the-badge)
 
 ![Termux](https://img.shields.io/badge/Termux-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-apt%20%7C%20pacman%20%7C%20dnf%20%7C%20zypper-FCC624?style=for-the-badge&logo=linux&logoColor=black)
-![Windows](https://img.shields.io/badge/Windows-Git%20Bash%20%7C%20CMD%20%7C%20PowerShell-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-Git%20Bash%20%7C%20CMD%20%7C%20PowerShell-0078D6?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTIgMy41IDEwLjUgMi4zdjguMkgyek0xMS41IDIuMiAyMiAuN3Y5LjhIMTEuNXpNMiAxMS41aDguNXY4LjJMMiAxOC41ek0xMS41IDExLjVIMjJ2OS44bC0xMC41LTEuNXoiLz48L3N2Zz4%3D)
 ![macOS](https://img.shields.io/badge/macOS-Homebrew-000000?style=for-the-badge&logo=apple&logoColor=white)
 
 [![GitHub](https://img.shields.io/badge/GitHub-Jishith--dev%2FZen-181717?style=for-the-badge&logo=github)](https://github.com/Jishith-dev/Zen)

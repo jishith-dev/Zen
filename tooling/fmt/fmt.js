@@ -84,7 +84,7 @@ export class Fmt {
           hasLines &&
           (stmt.startLine ?? stmt.line) === prev.line;
 
-          const sameLine =
+        const sameLine =
           prev.semicolon &&
           !this.isComment(prev) &&
           hasLines &&
