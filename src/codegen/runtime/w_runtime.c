@@ -18,7 +18,7 @@
 #include <openssl/rand.h>
 #include <stdint.h>
 #include <stdarg.h>
-#include <zenArc.h>
+#include "zenArc.h"
 
 static void zen_error(const char *type, const char *msg) {
   fprintf(stderr, "\033[1;31m[Zen  %s]\n  └── %s\033[0m\n", type, msg);
@@ -47,7 +47,7 @@ static int zen_thread_capacity = 0;
 
 static volatile LONG zen_active_thread_count = 0;
 static volatile LONG64 zen_next_thread_id = 0;
-static __declspec(thread) long zen_current_thread_id = -1; // -1 = main thread
+static __thread long zen_current_thread_id = -1; // -1 = main thread
 
 static DWORD WINAPI _zen_thread_runner(LPVOID arg) {
   ZenThreadData *data = (ZenThreadData *)arg;
