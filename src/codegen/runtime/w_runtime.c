@@ -121,7 +121,7 @@ char *_sys_clipboard_get(void) {
 
   if (!h) {
     CloseClipboard();
-    char *out = malloc(1);
+    char *out = zen_string_alloc(0);
     if (!out)
       zen_error("MemoryError", "Failed to allocate memory for clipboard buffer");
     out[0] = '\0';
@@ -131,7 +131,7 @@ char *_sys_clipboard_get(void) {
   char *data = (char *)GlobalLock(h);
   size_t len = data ? strlen(data) : 0;
 
-  char *out = malloc(len + 1);
+  char *out = zen_string_alloc(len);
   if (!out) {
     GlobalUnlock(h);
     CloseClipboard();
@@ -177,7 +177,7 @@ void _sys_clipboard_clear(void) { _sys_clipboard_set(""); }
 int _sys_clipboard_hasText(void) {
   char *text = _sys_clipboard_get();
   int has = text[0] != '\0';
-  free(text);
+  zen_release(text);
   return has;
 }
 
@@ -255,7 +255,7 @@ char *_sys_input(const char *prompt) {
   }
 
   // allocate fresh memory per call
-  char *out = (char *)malloc(len + 1);
+  char *out = zen_string_alloc(len);
 
   if (!out) {
     fprintf(
@@ -344,7 +344,7 @@ void _sys_color(const char *color) {
   fflush(stdout);
 }
 
-const char *_time_time() {
+static const char *_time_time_raw() {
   static char buffer[32];
 
   time_t now = time(NULL);
@@ -375,7 +375,7 @@ int _time_year() {
   return localtime(&now)->tm_year + 1900;
 }
 
-const char *_os_battery() {
+static const char *_os_battery_raw() {
 
   static char result[64];
 
@@ -422,9 +422,9 @@ int _os_cpuCount() {
   return (int)si.dwNumberOfProcessors;
 }
 
-const char *_os_cpuArch() { return "x86/amd64-windows"; }
+static const char *_os_cpuArch_raw() { return "x86/amd64-windows"; }
 
-const char *_os_cpuModel() { return "windows-cpu"; }
+static const char *_os_cpuModel_raw() { return "windows-cpu"; }
 
 double _os_cpuSpeed() { return -1; }
 
@@ -460,28 +460,28 @@ long _os_processMemory() {
   return -1;
 }
 
-const char *_os_osName() { return "Windows"; }
+static const char *_os_osName_raw() { return "Windows"; }
 
-const char *_os_osVersion() { return "Windows-version"; }
+static const char *_os_osVersion_raw() { return "Windows-version"; }
 
 char *_os_hostname() {
   char tmp[256];
   DWORD size = sizeof(tmp);
 
   if (!GetComputerNameA(tmp, &size))
-    return strdup("unknown");
+    return zen_string_new("unknown");
 
   tmp[sizeof(tmp) - 1] = '\0';
 
-  char *out = (char *)malloc(strlen(tmp) + 1);
+  char *out = zen_string_alloc(strlen(tmp));
   if (!out)
-    return strdup("unknown");
+    return zen_string_new("unknown");
 
   strcpy(out, tmp);
   return out;
 }
 
-const char *_os_username() {
+static const char *_os_username_raw() {
   static char name[128];
   DWORD size = sizeof(name);
   if (GetUserNameA(name, &size))
@@ -494,14 +494,18 @@ double _os_uptime() { return GetTickCount64() / 1000.0; }
 int _fs_changeDir(const char *path) { return _chdir(path); }
 
 char *_fs_cwd() {
-  char *buf = malloc(1024);
+  char *buf = zen_string_alloc(1023);
   if (!buf)
     return NULL;
 
-  return _getcwd(buf, 1024);
+  if (!_getcwd(buf, 1024)) {
+    zen_release(buf);
+    return NULL;
+  }
+  return buf;
 }
 
-const char *_sys_getEnv(const char *key) {
+static const char *_sys_getEnv_raw(const char *key) {
   const char *val = getenv(key);
   return val ? val : "";
 }
@@ -509,7 +513,7 @@ const char *_sys_getEnv(const char *key) {
 char *_fs_readFile(const char *path) {
   FILE *f = fopen(path, "rb");
   if (!f) {
-    char *empty = (char *)malloc(1);
+    char *empty = zen_string_alloc(0);
     empty[0] = '\0';
     return empty;
   }
@@ -518,10 +522,10 @@ char *_fs_readFile(const char *path) {
   long size = ftell(f);
   rewind(f);
 
-  char *buffer = (char *)malloc(size + 1);
+  char *buffer = zen_string_alloc(size);
   if (!buffer) {
     fclose(f);
-    char *empty = (char *)malloc(1);
+    char *empty = zen_string_alloc(0);
     empty[0] = '\0';
     return empty;
   }
@@ -577,7 +581,7 @@ int _fs_renameFile(const char *oldname, const char *newname) { return rename(old
 int _fs_makeDir(const char *path) { return _mkdir(path); }
 
 char *_int_to_string(int x) {
-  char *res = (char *)malloc(20);
+  char *res = zen_string_alloc(19);
 
   int i = 0;
   int isNeg = 0;
@@ -614,7 +618,7 @@ char *_int_to_string(int x) {
 }
 
 char *_long_to_string(long long x) {
-  char *res = (char *)malloc(32);
+  char *res = zen_string_alloc(31);
 
   int i = 0;
   int isNeg = 0;
@@ -651,19 +655,24 @@ char *_long_to_string(long long x) {
 }
 
 char *_double_to_string(double x) {
-  char buffer[64];
-  snprintf(buffer, sizeof(buffer), "%f", x);
+  int len = snprintf(NULL, 0, "%f", x);
+  if (len < 0) {
+    return NULL;
+  }
 
-  char *res = (char *)malloc(strlen(buffer) + 1);
-  strcpy(res, buffer);
+  char *res = zen_string_alloc((size_t)len);
+  if (!res) {
+    return NULL;
+  }
 
+  snprintf(res, (size_t)len + 1, "%f", x);
   return res;
 }
 
 char *_bool_to_string(bool x) {
   const char *str = x ? "true" : "false";
 
-  char *res = (char *)malloc(strlen(str) + 1);
+  char *res = zen_string_alloc(strlen(str));
   strcpy(res, str);
 
   return res;
@@ -702,7 +711,7 @@ int _string_to_int_ascii(char *str) {
 }
 
 char *_int_to_string_ascii(int value) {
-  char *out = (char *)malloc(2);
+  char *out = zen_string_alloc(1);
 
   out[0] = (char)value;
   out[1] = '\0';
@@ -727,7 +736,7 @@ char *_str_concat(const char *a, const char *b) {
   size_t len_a = strlen(a);
   size_t len_b = strlen(b);
 
-  char *res = (char *)malloc(len_a + len_b + 1);
+  char *res = zen_string_alloc(len_a + len_b);
   if (!res)
     return NULL;
 
@@ -739,7 +748,7 @@ char *_str_concat(const char *a, const char *b) {
 }
 
 char *_zen_char_to_string(char c) {
-  char *s = (char *)malloc(2);
+  char *s = zen_string_alloc(1);
   s[0] = c;
   s[1] = '\0';
   return s;
@@ -792,10 +801,10 @@ char *_path_basename(const char *path) {
   const char *slash = _zen_last_slash(path);
 
   if (!slash) {
-    return strdup(path);
+    return zen_string_new(path);
   }
 
-  return strdup(slash + 1);
+  return zen_string_new(slash + 1);
 }
 
 char *_path_dirname(const char *path) {
@@ -803,12 +812,12 @@ char *_path_dirname(const char *path) {
   const char *slash = _zen_last_slash(path);
 
   if (!slash) {
-    return strdup(".");
+    return zen_string_new(".");
   }
 
   size_t len = slash - path;
 
-  char *out = malloc(len + 1);
+  char *out = zen_string_alloc(len);
 
   strncpy(out, path, len);
   out[len] = '\0';
@@ -821,10 +830,10 @@ char *_path_extname(const char *path) {
   const char *dot = strrchr(path, '.');
 
   if (!dot) {
-    return strdup("");
+    return zen_string_new("");
   }
 
-  return strdup(dot);
+  return zen_string_new(dot);
 }
 
 #define IS_SEP(c) ((c) == '/' || (c) == '\\')
@@ -895,7 +904,9 @@ char *_path_join(int count, ...) {
   }
 
   va_end(args);
-  return result;
+  char *r = zen_string_new(result);
+  free(result);
+  return r;
 }
 
 static int isSep(char c) { return c == '/' || c == '\\'; }
@@ -993,7 +1004,9 @@ char *_path_normalize(const char *path) {
   free(seg);
   free(segLen);
 
-  return out;
+  char *r = zen_string_new(out);
+  free(out);
+  return r;
 }
 
 void _os_exit(int code) { exit(code); }
@@ -1026,37 +1039,37 @@ long _os_parentPid(void) {
   return (long)ppid;
 }
 
-char *_os_platform(void) { return strdup("windows"); }
+char *_os_platform(void) { return zen_string_new("windows"); }
 
 bool _os_isWindows(void) {
   char *p = _os_platform();
   bool result = (strcmp(p, "windows") == 0);
-  free(p);
+  zen_release(p);
   return result;
 }
 
 bool _os_isLinux(void) {
   char *p = _os_platform();
   bool result = (strcmp(p, "linux") == 0);
-  free(p);
+  zen_release(p);
   return result;
 }
 
 bool _os_isMac(void) {
   char *p = _os_platform();
   bool result = (strcmp(p, "darwin") == 0);
-  free(p);
+  zen_release(p);
   return result;
 }
 
 bool _os_isAndroid(void) {
   char *p = _os_platform();
   bool result = (strcmp(p, "android") == 0);
-  free(p);
+  zen_release(p);
   return result;
 }
 
-void _sys_setEnv(char *name, char *value) { SetEnvironmentVariableA(name, value); }
+void _sys_setEnv(char *name, char *value) { _putenv_s(name, value); }
 
 bool _sys_hasEnv(char *name) { return getenv(name) != NULL; }
 
@@ -1064,12 +1077,12 @@ char *_sys_readLine(void) {
   size_t bufsize = 256;
   char *buffer = (char *)malloc(bufsize);
   if (!buffer) {
-    return strdup("");
+    return zen_string_new("");
   }
 
   if (fgets(buffer, (int)bufsize, stdin) == NULL) {
     free(buffer);
-    return strdup("");
+    return zen_string_new("");
   }
 
   size_t len = strlen(buffer);
@@ -1081,13 +1094,15 @@ char *_sys_readLine(void) {
     buffer[len - 1] = '\0';
   }
 
-  return buffer;
+  char *line = zen_string_new(buffer);
+  free(buffer);
+  return line;
 }
 
 char *_sys_execOutput(char *cmd) {
   FILE *pipe = _popen(cmd, "r");
   if (!pipe) {
-    return strdup("");
+    return zen_string_new("");
   }
 
   size_t capacity = 256;
@@ -1095,7 +1110,7 @@ char *_sys_execOutput(char *cmd) {
   char *result = (char *)malloc(capacity);
   if (!result) {
     _pclose(pipe);
-    return strdup("");
+    return zen_string_new("");
   }
   result[0] = '\0';
 
@@ -1109,7 +1124,7 @@ char *_sys_execOutput(char *cmd) {
       if (!newResult) {
         free(result);
         _pclose(pipe);
-        return strdup("");
+        return zen_string_new("");
       }
       result = newResult;
     }
@@ -1125,7 +1140,9 @@ char *_sys_execOutput(char *cmd) {
     result[length - 1] = '\0';
   }
 
-  return result;
+  char *out = zen_string_new(result);
+  free(result);
+  return out;
 }
 
 long _time_millis(void) { return (long)GetTickCount64(); }
@@ -1141,7 +1158,7 @@ char *_time_format(long t) {
     return NULL;
   }
 
-  char *buffer = malloc(32);
+  char *buffer = zen_string_alloc(31);
 
   if (!buffer) {
     return NULL;
@@ -1163,7 +1180,7 @@ char *_os_homeDir() {
     const char *path = getenv("HOMEPATH");
 
     if (drive && path) {
-      out = malloc(strlen(drive) + strlen(path) + 1);
+      out = zen_string_alloc(strlen(drive) + strlen(path));
       strcpy(out, drive);
       strcat(out, path);
       return out;
@@ -1172,12 +1189,12 @@ char *_os_homeDir() {
     home = "";
   }
 
-  out = malloc(strlen(home) + 1);
+  out = zen_string_alloc(strlen(home));
   strcpy(out, home);
   return out;
 }
 
-char *_sys_key() {
+static char *_sys_key_raw() {
   static char key[2] = "";
 
   if (!_kbhit()) {
@@ -1242,7 +1259,7 @@ int8_t _string_to_byte(const char *str) {
 }
 
 char *_byte_to_string(int8_t value) {
-  char *str = malloc(2);
+  char *str = zen_string_alloc(1);
 
   if (!str)
     return NULL;
@@ -1454,3 +1471,12 @@ bool _sys_isRunning(int64_t pid) {
 }
 
 void _zen_string_free(char *s) { zen_release(s); }
+char *_time_time() { return zen_string_new(_time_time_raw()); }
+char *_os_battery() { return zen_string_new(_os_battery_raw()); }
+char *_os_cpuArch() { return zen_string_new(_os_cpuArch_raw()); }
+char *_os_cpuModel() { return zen_string_new(_os_cpuModel_raw()); }
+char *_os_osName() { return zen_string_new(_os_osName_raw()); }
+char *_os_osVersion() { return zen_string_new(_os_osVersion_raw()); }
+char *_os_username() { return zen_string_new(_os_username_raw()); }
+char *_sys_getEnv(const char *key) { return zen_string_new(_sys_getEnv_raw(key)); }
+char *_sys_key() { return zen_string_new(_sys_key_raw()); }
