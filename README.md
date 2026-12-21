@@ -28,78 +28,147 @@
 
 ### Quick install (latest release)
 
+**Linux, macOS, Termux**
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
 ```
 
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
+```
+
+On Windows, the installer sets up any missing tools for you. Git is installed with `winget`, while Node.js and the MSYS2 toolchain are placed in `~\.zen-toolchain`. Open a new terminal afterwards.
+
+From CMD, run:
+
+```bat
+powershell -c "irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex"
+```
+
 ### Other ways to install
+
+On Windows, `irm ... | iex` can't take options. To pass them, load the installer into a variable first (once per PowerShell session):
+
+```powershell
+$zen = [scriptblock]::Create((irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1))
+```
 
 **Specific version**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --tag 0.1.0
+# Linux, macOS, Termux
+curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --tag v4.0.0-beta
+```
+
+```powershell
+# Windows
+& $zen -Tag v4.0.0-beta
 ```
 
 **From a branch** (latest commit, unpinned, no VERSION check)
 
 ```bash
+# Linux, macOS, Termux
 curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --branch main
+```
+
+```powershell
+# Windows
+& $zen -Branch main
 ```
 
 **Custom install location**
 
 ```bash
+# Linux, macOS, Termux (needs write access to the folder)
 curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --prefix /usr/local
 ```
 
-**Interactive** (asks before installing deps or editing your shell rc)
+```powershell
+# Windows
+& $zen -Prefix C:\Tools\Zen
+```
+
+**Interactive** (Linux, macOS, Termux only; asks before installing deps or editing your shell rc)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash
 ```
 
-**Reinstall / upgrade**
+The PowerShell installer is always non-interactive.
+
+**Reinstall**
 
 ```bash
+# Linux, macOS, Termux
 curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --force
+```
+
+```powershell
+# Windows
+& $zen -Force
 ```
 
 **Skip PATH edit**
 
 ```bash
+# Linux, macOS, Termux
 curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --no-rc-edit
+```
+
+```powershell
+# Windows
+& $zen -NoRcEdit
 ```
 
 **From a local clone**
 
 ```bash
+# Linux, macOS, Termux
 git clone https://github.com/Jishith-dev/Zen.git
 cd Zen
 ./install.sh -y
 ```
 
+```powershell
+# Windows (requires Git)
+git clone https://github.com/Jishith-dev/Zen.git
+cd Zen
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
 ### Options
 
-Pass these after `bash -s --`:
+Pass these after `bash -s --` (shell) or after `& $zen` (PowerShell):
 
-| Option | What it does |
-|---|---|
-| `--tag <tag>` | Install a specific release tag (default: latest release) |
-| `--branch <name>` | Install from a branch (latest commit, no VERSION check) |
-| `--prefix <dir>` | Where to put the `zen` symlink (default: `~/.local/bin`, or `$PREFIX/bin` on Termux) |
-| `--force` | Reinstall even if the same ref is already installed |
-| `-y`, `--yes` | Answer yes to all prompts and auto-install dependencies |
-| `--no-rc-edit` | Don't edit shell rc files to add PATH |
-| `-h`, `--help` | Show installer help |
+| Shell | PowerShell | What it does |
+|---|---|---|
+| `--tag <tag>` | `-Tag <tag>` | Install a specific release tag (default: latest release) |
+| `--branch <name>` | `-Branch <name>` | Install from a branch (latest commit, no VERSION check) |
+| `--prefix <dir>` | `-Prefix <dir>` | Put `zen` in `<dir>/bin` (default: `~/.local/bin`, or `$PREFIX/bin` on Termux) |
+| `--force` | `-Force` | Reinstall even if the same ref is already installed |
+| `-y`, `--yes` | `-Yes`, `-y` | Answer yes to all prompts (PowerShell always does) |
+| `--no-rc-edit` | `-NoRcEdit` | Don't edit shell rc files or the Windows user PATH |
+| `-h`, `--help` | `-Help`, `-h` | Show installer help |
 
 ### Environment variables
 
 | Variable | Effect |
 |---|---|
-| `ZEN_REF` | Same as `--tag` |
-| `ZEN_PREFIX` | Same as `--prefix` |
+| `ZEN_REF` | Same as `--tag` / `-Tag` |
+| `ZEN_PREFIX` | Same as `--prefix` / `-Prefix` |
 | `ZEN_REPO` | Override the git repository URL |
 | `ZEN_INSTALL_DIR` | Override the install directory (default: `~/.zen`) |
+
+In PowerShell, set a variable before running the installer:
+
+```powershell
+$env:ZEN_REF = "v4.0.0-beta"
+irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
+```
 
 ### Requirements
 
