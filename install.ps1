@@ -1,3 +1,4 @@
+param([string]$Branch = "main")
 $ErrorActionPreference = "Stop"
 
 function Find-GitBash {
@@ -16,6 +17,7 @@ if (-not $bash) {
   }
 }
 
-& $bash -lc "curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y"
+$extra = if ($Branch -ne "main") { "--branch $Branch " } else { "" }
+& $bash -lc "curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/$Branch/install.sh | bash -s -- ${extra}-y"
 if ($LASTEXITCODE -ne 0) { throw "Zen install failed. See the messages above." }
 Write-Host "Done. Open a new terminal and run: zen --version"

@@ -977,13 +977,22 @@ export class Package {
       console.log(`Updating Zen${dev ? " (dev)" : ""}...`);
 
       const installArgs = dev ? "--branch dev -y" : "-y";
-      execSync(
-        `curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/${branch}/install.sh | bash -s -- ${installArgs}`,
-        {
-          stdio: "inherit",
-          shell: process.platform === "win32" ? "bash" : true,
-        },
-      );
+      if (process.platform === "win32") {
+        const script = path.join(os.tmpdir(), "zen-install.ps1");
+        execSync(
+          `curl.exe -fsSL -o "${script}" https://raw.githubusercontent.com/Jishith-dev/Zen/${branch}/install.ps1`,
+          { stdio: "inherit" },
+        );
+        execSync(
+          `powershell -NoProfile -ExecutionPolicy Bypass -File "${script}" -Branch ${branch}`,
+          { stdio: "inherit" },
+        );
+      } else {
+        execSync(
+          `curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/${branch}/install.sh | bash -s -- ${installArgs}`,
+          { stdio: "inherit" },
+        );
+      }
 
       fs.writeFileSync(stampFile, stamp);
       console.log("Zen updated successfully.");

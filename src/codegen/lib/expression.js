@@ -1219,9 +1219,12 @@ export class Expression {
           const fieldIndex = structInfo.fieldMap[currentField];
 
           if (fieldIndex === undefined) {
+            const isCall = isLastField && node?.args;
             this.IRB.emitError(
               "ReferenceError",
-              `Unknown field '${currentField}' in struct '${structName}'`,
+              isCall
+                ? `Unknown method '${currentField}' in struct '${structName}'`
+                : `Unknown field '${currentField}' in struct '${structName}'`,
               node,
             );
           }

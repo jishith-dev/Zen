@@ -300,6 +300,9 @@ export class InferType {
           node,
         );
 
+      case "THIS":
+        return this.IRB.currentStruct;
+
       case "BINARY_EXPRESSION": {
         const leftType = this.infer(node.left);
 
@@ -543,7 +546,7 @@ export class InferType {
 
     let currentType =
       base.type === "THIS"
-        ? (this.IRB.currentStruct?.name ?? this.IRB.currentStruct)
+        ? this.IRB.currentStruct
         : this.infer(base, context);
     let currentGeneric = null;
 
@@ -814,6 +817,9 @@ export class InferType {
     switch (node?.type) {
       case "variable":
         return this.IRB.typeOf(this.IRB.getVar(node.name, node));
+
+      case "THIS":
+        return this.IRB.currentStruct;
 
       case "TERNARY": {
         const t = this.inferFull(node.trueExpr);
