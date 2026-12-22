@@ -739,7 +739,7 @@ export class Expression {
 
             const fn = this.IRB.getFunction(possibleMethod);
 
-            if (fn?.isPrivate && !object?.isTHIS) {
+            if (fn?.isPrivate && !(object?.isTHIS && i === 0)) {
               this.IRB.emitError(
                 "SemanticError",
                 `Cannot access private method '${currentField}' in struct '${structName}'`,
@@ -1231,7 +1231,7 @@ export class Expression {
 
           fieldInfo = structInfo.layout[fieldIndex];
 
-          if (fieldInfo?.isPrivate && !object?.isTHIS) {
+          if (fieldInfo?.isPrivate && !(object?.isTHIS && i === 0)) {
             this.IRB.emitError(
               "SemanticError",
               `Cannot access private field '${currentField}' in struct '${structName}'`,

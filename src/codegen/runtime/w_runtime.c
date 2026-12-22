@@ -19,6 +19,8 @@
 #include <stdint.h>
 #include <stdarg.h>
 #include "zenArc.h"
+#include <time.h>
+#include <ctype.h>
 
 static void zen_error(const char *type, const char *msg) {
   fprintf(stderr, "\033[1;31m[Zen  %s]\n  └── %s\033[0m\n", type, msg);
@@ -181,42 +183,316 @@ int _sys_clipboard_hasText(void) {
   return has;
 }
 
-// ----
+#define ZRE_MAX 4096
 
-static int _zen_matchstar(int c, const char *re, const char *text);
+enum { ZRE_JMP, ZRE_SPLIT, ZRE_SET, ZRE_BOL, ZRE_EOL, ZRE_END };
 
-static int _zen_matchhere(const char *re, const char *text) {
-  if (re[0] == '\0')
-    return 1;
-  if (re[1] == '*')
-    return _zen_matchstar(re[0], re + 2, text);
-  if (re[0] == '$' && re[1] == '\0')
-    return *text == '\0';
-  if (*text != '\0' && (re[0] == '.' || re[0] == *text))
-    return _zen_matchhere(re + 1, text + 1);
+typedef struct {
+  int op, a, b;
+  unsigned char set[32];
+} zre_node;
+
+typedef struct {
+  int s, e, lo, hi;
+} zre_frag;
+
+typedef struct {
+  zre_node nodes[ZRE_MAX];
+  int mark[ZRE_MAX], list[2][ZRE_MAX];
+  int n, depth, err, gen, len, count, hit;
+  const char *p;
+} zre;
+
+static zre_frag zre_alt(zre *r);
+
+static int zre_new(zre *r, int op, int a, int b) {
+  if (r->n >= ZRE_MAX) {
+    r->err = 1;
+    return 0;
+  }
+  zre_node *x = &r->nodes[r->n];
+  x->op = op;
+  x->a = a;
+  x->b = b;
+  memset(x->set, 0, 32);
+  return r->n++;
+}
+
+static void zre_add_char(zre_node *x, int c) { x->set[c >> 3] |= 1 << (c & 7); }
+
+static int zre_class(zre *r, zre_node *x) {
+  static const struct {
+    const char *name;
+    int (*fn)(int);
+  } cls[] = {{"alnum", isalnum}, {"alpha", isalpha}, {"blank", isblank},
+             {"cntrl", iscntrl}, {"digit", isdigit}, {"graph", isgraph},
+             {"lower", islower}, {"print", isprint}, {"punct", ispunct},
+             {"space", isspace}, {"upper", isupper}, {"xdigit", isxdigit}};
+  const char *end = strstr(r->p + 2, ":]");
+  if (!end)
+    return 0;
+  size_t len = end - (r->p + 2);
+  for (int i = 0; i < 12; i++) {
+    if (strlen(cls[i].name) == len && !memcmp(cls[i].name, r->p + 2, len)) {
+      for (int c = 1; c < 256; c++)
+        if (cls[i].fn(c))
+          zre_add_char(x, c);
+      r->p = end + 2;
+      return 1;
+    }
+  }
   return 0;
 }
 
-static int _zen_matchstar(int c, const char *re, const char *text) {
-  do {
-    if (_zen_matchhere(re, text))
-      return 1;
-  } while (*text != '\0' && (*text++ == c || c == '.'));
-  return 0;
+static void zre_bracket(zre *r, zre_node *x) {
+  int neg = *r->p == '^';
+  if (neg)
+    r->p++;
+  for (int first = 1; *r->p && (first || *r->p != ']'); first = 0) {
+    if (r->p[0] == '[' && r->p[1] == ':') {
+      if (!zre_class(r, x)) {
+        r->err = 1;
+        return;
+      }
+      continue;
+    }
+    int lo = (unsigned char)*r->p++, hi = lo;
+    if (r->p[0] == '-' && r->p[1] && r->p[1] != ']') {
+      hi = (unsigned char)r->p[1];
+      r->p += 2;
+    }
+    if (hi < lo)
+      r->err = 1;
+    for (int c = lo; c <= hi; c++)
+      zre_add_char(x, c);
+  }
+  if (*r->p != ']') {
+    r->err = 1;
+    return;
+  }
+  r->p++;
+  if (neg)
+    for (int i = 0; i < 32; i++)
+      x->set[i] ^= 0xFF;
+}
+
+static zre_frag zre_atom(zre *r) {
+  zre_frag f;
+  f.lo = r->n;
+  int c = (unsigned char)*r->p++;
+  if (c == '(') {
+    r->depth++;
+    zre_frag g = zre_alt(r);
+    r->depth--;
+    if (*r->p == ')')
+      r->p++;
+    else
+      r->err = 1;
+    g.lo = f.lo;
+    g.hi = r->n;
+    return g;
+  }
+  f.e = zre_new(r, ZRE_JMP, -1, -1);
+  if (c == '^' || c == '$') {
+    f.s = zre_new(r, c == '^' ? ZRE_BOL : ZRE_EOL, f.e, -1);
+  } else {
+    f.s = zre_new(r, ZRE_SET, f.e, -1);
+    zre_node *x = &r->nodes[f.s];
+    if (c == '.') {
+      memset(x->set, 0xFF, 32);
+    } else if (c == '[') {
+      zre_bracket(r, x);
+    } else {
+      if (c == '*' || c == '+' || c == '?')
+        r->err = 1;
+      if (c == '\\') {
+        if (*r->p)
+          c = (unsigned char)*r->p++;
+        else
+          r->err = 1;
+      }
+      zre_add_char(x, c);
+    }
+  }
+  f.hi = r->n;
+  return f;
+}
+
+static zre_frag zre_clone(zre *r, zre_frag f) {
+  int off = r->n - f.lo;
+  for (int i = f.lo; i < f.hi && !r->err; i++) {
+    int k = zre_new(r, ZRE_JMP, -1, -1);
+    if (r->err)
+      break;
+    r->nodes[k] = r->nodes[i];
+    if (r->nodes[k].a >= 0)
+      r->nodes[k].a += off;
+    if (r->nodes[k].b >= 0)
+      r->nodes[k].b += off;
+  }
+  zre_frag g = {f.s + off, f.e + off, f.lo + off, f.hi + off};
+  return g;
+}
+
+static zre_frag zre_loop(zre *r, zre_frag f, int skip, int repeat) {
+  int e = zre_new(r, ZRE_JMP, -1, -1);
+  int split = zre_new(r, ZRE_SPLIT, f.s, e);
+  r->nodes[f.e].a = repeat ? split : e;
+  if (skip)
+    f.s = split;
+  f.e = e;
+  f.hi = r->n;
+  return f;
+}
+
+static int zre_number(zre *r) {
+  int v = 0;
+  while (isdigit((unsigned char)*r->p)) {
+    v = v * 10 + (*r->p++ - '0');
+    if (v > 255) {
+      r->err = 1;
+      return 0;
+    }
+  }
+  return v;
+}
+
+static zre_frag zre_bound(zre *r, zre_frag f) {
+  int m = zre_number(r), n = m;
+  if (*r->p == ',') {
+    r->p++;
+    n = isdigit((unsigned char)*r->p) ? zre_number(r) : -1;
+  }
+  if (*r->p != '}' || (n >= 0 && n < m)) {
+    r->err = 1;
+    return f;
+  }
+  r->p++;
+  zre_frag out;
+  out.lo = f.lo;
+  out.s = out.e = zre_new(r, ZRE_JMP, -1, -1);
+  int count = n < 0 ? m + 1 : n;
+  zre_frag cur = f;
+  for (int k = 0; k < count && !r->err; k++) {
+    zre_frag next = cur;
+    if (k + 1 < count)
+      next = zre_clone(r, cur);
+    if (k >= m)
+      cur = zre_loop(r, cur, 1, n < 0);
+    r->nodes[out.e].a = cur.s;
+    out.e = cur.e;
+    cur = next;
+  }
+  out.hi = r->n;
+  return out;
+}
+
+static zre_frag zre_repeat(zre *r) {
+  zre_frag f = zre_atom(r);
+  while (!r->err) {
+    char c = *r->p;
+    if (c == '*' || c == '+' || c == '?') {
+      r->p++;
+      f = zre_loop(r, f, c != '+', c != '?');
+    } else if (c == '{' && isdigit((unsigned char)r->p[1])) {
+      r->p++;
+      f = zre_bound(r, f);
+    } else {
+      break;
+    }
+  }
+  return f;
+}
+
+static zre_frag zre_cat(zre *r) {
+  zre_frag f;
+  f.lo = r->n;
+  f.s = f.e = zre_new(r, ZRE_JMP, -1, -1);
+  while (!r->err && *r->p && *r->p != '|' && !(*r->p == ')' && r->depth)) {
+    zre_frag g = zre_repeat(r);
+    r->nodes[f.e].a = g.s;
+    f.e = g.e;
+  }
+  f.hi = r->n;
+  return f;
+}
+
+static zre_frag zre_alt(zre *r) {
+  zre_frag f = zre_cat(r);
+  while (!r->err && *r->p == '|') {
+    r->p++;
+    zre_frag g = zre_cat(r);
+    int e = zre_new(r, ZRE_JMP, -1, -1);
+    int s = zre_new(r, ZRE_SPLIT, f.s, g.s);
+    r->nodes[f.e].a = e;
+    r->nodes[g.e].a = e;
+    f.s = s;
+    f.e = e;
+    f.hi = r->n;
+  }
+  return f;
+}
+
+static void zre_step(zre *r, int i, int pos, int *list) {
+  if (r->mark[i] == r->gen)
+    return;
+  r->mark[i] = r->gen;
+  zre_node *x = &r->nodes[i];
+  switch (x->op) {
+  case ZRE_SPLIT:
+    zre_step(r, x->a, pos, list);
+    zre_step(r, x->b, pos, list);
+    break;
+  case ZRE_JMP:
+    zre_step(r, x->a, pos, list);
+    break;
+  case ZRE_BOL:
+    if (pos == 0)
+      zre_step(r, x->a, pos, list);
+    break;
+  case ZRE_EOL:
+    if (pos == r->len)
+      zre_step(r, x->a, pos, list);
+    break;
+  case ZRE_SET:
+    list[r->count++] = i;
+    break;
+  default:
+    r->hit = 1;
+  }
 }
 
 int _zen_regex_match(const char *str, const char *pattern) {
-  if (pattern[0] == '^')
-    return _zen_matchhere(pattern + 1, str);
-
-  const char *text = str;
-
-  do {
-    if (_zen_matchhere(pattern, text))
-      return 1;
-  } while (*text++ != '\0');
-
-  return 0;
+  zre *r = calloc(1, sizeof(zre));
+  if (!r)
+    return -1;
+  r->p = pattern;
+  zre_frag f = zre_alt(r);
+  int end = zre_new(r, ZRE_END, -1, -1);
+  if (r->err) {
+    free(r);
+    return -1;
+  }
+  r->nodes[f.e].a = end;
+  r->len = (int)strlen(str);
+  r->gen = 1;
+  zre_step(r, f.s, 0, r->list[0]);
+  int cur = 0;
+  for (int pos = 0; pos < r->len && !r->hit; pos++) {
+    int total = r->count, c = (unsigned char)str[pos];
+    r->count = 0;
+    r->gen++;
+    for (int k = 0; k < total; k++) {
+      zre_node *x = &r->nodes[r->list[cur][k]];
+      if (x->set[c >> 3] & (1 << (c & 7)))
+        zre_step(r, x->a, pos + 1, r->list[!cur]);
+    }
+    zre_step(r, f.s, pos + 1, r->list[!cur]);
+    cur = !cur;
+  }
+  int hit = r->hit;
+  free(r);
+  return hit;
 }
 
 double _sys_performance() {

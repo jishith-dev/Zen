@@ -398,6 +398,14 @@ export class Struct {
 
       const fieldMeta = structInfo.layout[fieldIndex];
 
+      if (fieldMeta?.isPrivate && !(base === "this" && i === 0)) {
+        this.IRB.emitError(
+          "SemanticError",
+          `Cannot access private field '${fields[i]}' in struct '${structName}'`,
+          node,
+        );
+      }
+
       basePtr = ptr;
       structName = fieldMeta.type;
 
@@ -423,6 +431,14 @@ export class Struct {
       this.IRB.emitError(
         "ReferenceError",
         `Unknown field '${lastField}' in struct '${structName}'`,
+        node,
+      );
+    }
+
+    if (fieldMeta?.isPrivate && !(base === "this" && fields.length === 0)) {
+      this.IRB.emitError(
+        "SemanticError",
+        `Cannot access private field '${lastField}' in struct '${structName}'`,
         node,
       );
     }

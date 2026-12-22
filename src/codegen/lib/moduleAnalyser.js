@@ -529,7 +529,8 @@ export class Module {
     const dir = path.join(path.dirname(source), "build");
     fs.mkdirSync(dir, { recursive: true });
 
-    const out = path.resolve(dir, path.basename(source, ".zen") + ".ll");
+    const suffix = source.endsWith(".zen") ? "" : ".pkg";
+    const out = path.resolve(dir, path.basename(source, ".zen") + suffix + ".ll");
     fs.writeFileSync(out, ir);
 
     return out;
