@@ -84,6 +84,38 @@ export class IO {
 
     let { expr, type, valuePtr } = this.resolveValue(arg, node);
 
+    const allowed = {
+      int: /^[diuxXoc]$/,
+      byte: /^[diuxXoc]$/,
+      long: /^ll[diuxXo]$/,
+      double: /^l?[fFeEgGaA]$/,
+      string: /^s$/,
+    };
+
+    if (format && allowed[type]) {
+      const specs = [];
+      const rest = format.replace(
+        /%%|%[-+ #0]*\d*(?:\.\d+)?(hh|h|ll|l|L|z|j|t)?([a-zA-Z])/g,
+        (m, len, conv) => {
+          if (m !== "%%") specs.push((len || "") + conv);
+          return "";
+        },
+      );
+
+      const ok =
+        !rest.includes("%") &&
+        ((specs.length === 1 && allowed[type].test(specs[0])) ||
+          (type === "string" && specs.length === 0));
+
+      if (!ok) {
+        this.IRB.emitError(
+          "ArgumentError",
+          `invalid screen() format for type '${type}'`,
+          node,
+        );
+      }
+    }
+
     switch (type) {
       case "int": {
         this.IRB.emitScreenInt(valuePtr, format || "%d\n");

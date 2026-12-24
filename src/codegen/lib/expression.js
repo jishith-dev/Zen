@@ -170,21 +170,15 @@ export class Expression {
         return part;
       };
 
-      let result = null;
+      let result = { type: "string", value: "" };
 
       for (const part of node.parts) {
-        const exprNode = normalize(part);
-
-        if (!result) {
-          result = exprNode;
-          continue;
-        }
 
         result = {
           type: "BINARY_EXPRESSION",
           left: result,
           operator: "+",
-          right: exprNode,
+          right: normalize(part),
         };
       }
 
