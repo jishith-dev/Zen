@@ -1,17 +1,14 @@
-v4.0.0-beta
+## v4.1.0-beta
 
-1. Migrated manual to reference counting memory model
-2. changed extern function signature
-   old -> extern fn malloc(int size) Ptr
-          extern fn free(Ptr p) void
-   new -> extern fn malloc(int) Ptr
-          extern fn free(Ptr) [implicit void is taken as void]
-3. standardized cli
-   take out --h and --v and made them -h and -v and removed help. keeps version (because zen version <pkgname> should work)
-4. now supports remote url import and run and build
-5. now support if else if else do while while etc one statement for braceless.
-   eg: if (...) y = 0 else ...
-6. support optional semicolon
-7. made vscode extension for snippets, auto suggestions, syntax highlighter and lsp.
-https://marketplace.visualstudio.com/items?itemName=Jishith-dev.zen-lang
-8. Support full windows support + maximum automatic installation.
+**Compiler (7 done)**
+1. Link error when your file name matches an imported package (`heap.zen`) -- done
+2. Writes to `private` fields aren't rejected -- done
+3. `matchRegex` on Windows was a toy regex; it now needs to behave as POSIX ERE -- done
+4. String interpolation: a lone `${}` kept its own type instead of becoming a string (`Hello ${}` worked) -- done
+5. `print` and `screen` formatting: current behaviour kept and documented; for double precision, pass a C format as the second argument to `screen` -- done
+6. Compound assignment on array elements (`arr[0] += 5`) stored only the right-hand value -- done
+7. Build output: no more `build/` folder; `run` uses a temp folder, `build` outputs only the binary (`-o` for name or folder) -- done
+
+**Breaking changes**
+- `zen clean` removed
+- `zen build` now writes the binary to the current folder instead of `build/`

@@ -265,38 +265,10 @@ export class Compiler {
     }
   }
 
-  buildDir() {
-    try {
-      const buildDir = path.join(this.PROJECT_ROOT, "build");
-      fs.mkdirSync(buildDir, { recursive: true });
-      return buildDir;
-    } catch (err) {
-      console.error(`error: Failed to create build directory: ${err.message}`);
-      process.exit(1);
-    }
-  }
-
   run(cmd) {
     try {
       execSync(cmd, { stdio: "inherit" });
     } catch {
-      process.exit(1);
-    }
-  }
-
-  async clean() {
-    try {
-      const buildDir = path.join(this.PROJECT_ROOT, "build");
-
-      if (!fs.existsSync(buildDir)) {
-        console.log("Build directory not found");
-        process.exit(0);
-      }
-
-      fs.rmSync(buildDir, { recursive: true, force: true });
-      console.log("Cleaned build directory");
-    } catch (err) {
-      console.error(`error: Failed to clean: ${err.message}`);
       process.exit(1);
     }
   }
@@ -323,12 +295,6 @@ export class Compiler {
   async compile(command) {
     this.setCompilerRoot();
 
-    if (command === "clean") {
-      this.PROJECT_ROOT = process.cwd();
-      await this.clean();
-      return;
-    }
-
     let file = this.args[1];
 
     if (!file) {
@@ -344,6 +310,17 @@ export class Compiler {
         console.error(`error: Failed to fetch remote: ${err.message}`);
         process.exit(1);
       }
+    }
+    
+    let outArg = null;
+    const outIndex = this.args.indexOf("-o");
+    if (command === "build" && outIndex !== -1) {
+      outArg = this.args[outIndex + 1];
+      if (!outArg) {
+        console.error("error: -o expects a name or directory");
+        process.exit(1);
+      }
+      this.args.splice(outIndex, 2);
     }
 
     const linkIndex = this.args.indexOf("--link");
@@ -674,11 +651,11 @@ export class Compiler {
     }
 
     const moduleFiles = this.moduleFiles.moduleFiles;
-    const buildDir = this.buildDir();
+    const tmp = IRB.getTmpDir();
 
-    const outLL = path.join(buildDir, `${this.moduleName}.ll`);
-    const outOptLL = path.join(buildDir, `${this.moduleName}_opt.ll`);
-    const outO = path.join(buildDir, `${this.moduleName}.o`);
+    const outLL = path.join(tmp, "main.ll");
+    const outOptLL = path.join(tmp, "main_opt.ll");
+    const outO = path.join(tmp, "main.o");
 
     try {
       fs.writeFileSync(outLL, llvm.ir);
@@ -687,8 +664,8 @@ export class Compiler {
       process.exit(1);
     }
 
-    this.run(`opt ${this.optFlag} ${outLL} -S -o ${outOptLL}`);
-    this.run(`llc -filetype=obj -relocation-model=pic ${outOptLL} -o ${outO}`);
+    this.run(`opt ${this.optFlag} "${outLL}" -S -o "${outOptLL}"`);
+    this.run(`llc -filetype=obj -relocation-model=pic "${outOptLL}" -o "${outO}"`);
 
     const moduleObjs = [];
 
@@ -698,7 +675,7 @@ export class Compiler {
           ? ll
           : path.resolve(this.PROJECT_ROOT, ll);
         const obj = absLL.replace(".ll", ".o");
-        this.run(`llc -filetype=obj -relocation-model=pic ${absLL} -o ${obj}`);
+        this.run(`llc -filetype=obj -relocation-model=pic "${absLL}" -o "${obj}"`);
         moduleObjs.push(obj);
       } catch (err) {
         console.error(`error: Failed to compile module: ${err.message}`);
@@ -733,10 +710,23 @@ export class Compiler {
         : path.join(stdlibDir, "zen_stdlib_opt.ll"),
     ];
 
-    const outputExe = path.join(
-      buildDir,
-      this.isWindows ? `${this.moduleName}.exe` : this.moduleName,
-    );
+    let name = this.moduleName;
+    if (!name || name === "." || name === "..") name = path.basename(this.PROJECT_ROOT);
+
+    let outputExe = path.join(IRB.getTmpDir(), name);
+    if (command === "build") {
+      outputExe = path.resolve(outArg ?? name);
+      const isDir = fs.existsSync(outputExe) && fs.statSync(outputExe).isDirectory();
+      if (outArg && (isDir || /[\\/]$/.test(outArg))) outputExe = path.join(outputExe, name);
+    }
+
+    if (outputExe.endsWith(".zen")) {
+      console.error(`error: refusing to overwrite '${outputExe}'`);
+      process.exit(1);
+    }
+
+    if (this.isWindows && !outputExe.toLowerCase().endsWith(".exe")) outputExe += ".exe";
+    fs.mkdirSync(path.dirname(outputExe), { recursive: true });
 
     const allNativeFiles = [
       ...packageNativeObjs,
@@ -758,7 +748,7 @@ export class Compiler {
           .digest("hex")
           .slice(0, 8);
         const obj = path.join(
-          buildDir,
+          IRB.getTmpDir(),
           `${path.basename(nativeFile, ".c")}.${id}.native.o`,
         );
 
@@ -773,10 +763,10 @@ export class Compiler {
     const linkArgs = [
       ...new Set([
         "clang",
-        outO,
-        ...moduleObjs,
+        `"${outO}"`,
+        ...moduleObjs.map((p) => `"${p}"`),
         ...stdlibObjs,
-        ...compiledNativeObjs,
+        ...compiledNativeObjs.map((p) => `"${p}"`),
         ...extraLinkObjs,
         ...runtimeObjs,
         ...packageFlags,
@@ -815,7 +805,7 @@ export class Compiler {
     }
 
     linkArgs.push("-o");
-    linkArgs.push(outputExe);
+    linkArgs.push(`"${outputExe}"`);
 
     this.run(linkArgs.join(" "));
 

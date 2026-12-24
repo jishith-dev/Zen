@@ -12,7 +12,6 @@ const VALID_COMMANDS = new Set([
   "ir",
   "ast",
   "tokens",
-  "clean",
   "init",
   "list",
   "whoami",
@@ -74,7 +73,6 @@ const COMPILE_COMMANDS = new Set([
   "ir",
   "ast",
   "tokens",
-  "clean",
 
   "fmt", // format
   "lint", // linter
@@ -95,11 +93,10 @@ Usage:
 
 Run & Build:
   zen run <file> [-O0|-O1|-O2|-O3]
-  zen build <file> [-O0|-O1|-O2|-O3]
+  zen build <file> [-O0|-O1|-O2|-O3] [-o <dir|name>]
   zen ir <file>
   zen ast <file>
   zen tokens <file>
-  zen clean
 
 Project:
   zen init <project-name> [--bin]

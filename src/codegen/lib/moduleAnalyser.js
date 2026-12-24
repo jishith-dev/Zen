@@ -4,7 +4,7 @@ import { CodeGen } from "../codegen.js";
 import { isURL, fetchRemoteSync, remoteModuleName } from "./remote.js";
 import fs from "fs";
 import path from "path";
-import os from "os";
+import crypto from "crypto";
 import {
   BUILTIN_FUNCTIONS,
   RESERVED_FUNCTIONS,
@@ -515,6 +515,11 @@ export class Module {
       fn.importedModuleName = this.curruntModuleName;
 
       const rt = fn.returnType?.type ?? fn.returnType;
+      for (const t of [rt, ...(fn.params || []).map((p) => p.type?.type)]) {
+        if (tables.structTable.has(t)) {
+          this.registerImportedStruct(t, tables, node, true, name);
+        }
+      }
       const { types } = this.IRB.buildParams(fn.params, true, rt);
       const isStructRet = tables.structTable.has(rt);
       if (isStructRet) fn.isStructReturn = true;
@@ -526,11 +531,8 @@ export class Module {
   }
 
   writeLLFile(source, ir) {
-    const dir = path.join(path.dirname(source), "build");
-    fs.mkdirSync(dir, { recursive: true });
-
-    const suffix = source.endsWith(".zen") ? "" : ".pkg";
-    const out = path.resolve(dir, path.basename(source, ".zen") + suffix + ".ll");
+    const id = crypto.createHash("sha1").update(path.resolve(source)).digest("hex").slice(0, 8);
+    const out = path.join(this.IRB.getTmpDir(), `${path.basename(source, ".zen")}.${id}.ll`);
     fs.writeFileSync(out, ir);
 
     return out;
