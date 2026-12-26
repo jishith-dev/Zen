@@ -84,7 +84,7 @@ const TEST_COMMANDS = new Set(["test"]);
 
 function help() {
   console.log(`
-Zen Programming Language v4.1.0-rc.1
+Zen Programming Language v4.0.0-rc.1
 
 Usage:
   zen <command> [arguments] [options]

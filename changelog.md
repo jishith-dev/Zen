@@ -830,7 +830,7 @@ before zen saw them. Use `dir` and `dir -r` instead.
 
 ---
 
-# v4.1.0-rc.1
+# v4.0.0-rc.1
 
 > **Release Candidate**
 >
