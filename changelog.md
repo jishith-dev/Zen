@@ -827,3 +827,76 @@ before zen saw them. Use `dir` and `dir -r` instead.
 ## Fixes
 
 - Various compiler, runtime, tooling and standard library bug fixes
+
+---
+
+# v4.1.0-rc.1
+
+> **Release Candidate**
+>
+> This release includes compiler improvements, runtime safety fixes, build system changes and package updates.
+
+---
+
+## Compiler
+
+- Fixed link errors when a source file has the same name as an imported package (e.g. `heap.zen`).
+- Fixed missing compile-time validation for writes to `private` fields.
+- Replaced the Windows `matchRegex` implementation with POSIX Extended Regular Expression (ERE) support for consistent cross-platform behavior.
+- Fixed string interpolation where a standalone `${}` expression retained its original type instead of being converted to a string.
+- Preserved and documented existing `print` and `screen` formatting behavior. For double-precision formatting, a C format specifier can now be passed as the second argument to `screen`.
+- Fixed compound assignment on array elements (e.g. `arr[0] += 5`), which previously stored only the right-hand value.
+- Changed build output behavior:
+  - Removed the `build/` output directory.
+  - `zen run` now uses a temporary directory.
+  - `zen build` outputs only the compiled binary in the current directory.
+  - Added `-o` support for specifying an output name or directory.
+- Added support for named parameters in `extern fn` declarations, alongside bare type declarations.
+- Fixed a use-after-free issue when pushing list elements into another list (e.g. `out.push(a[i])` and `[a[0]]`), which could cause heap corruption and crashes on Windows.
+
+---
+
+## Breaking Changes
+
+- Removed the `zen clean` command.
+- `zen build` now writes the compiled binary to the current directory instead of `build/`.
+- Writes to `private` fields are now compile-time errors.
+- `matchRegex` on Windows now follows POSIX ERE behavior, so some patterns may produce different matching results.
+
+---
+
+## Packages
+
+- **jwt 1.0.3**
+  - Fixed `signWithOptions` modifying the caller's `payload`.
+  - Prevented claims from previous token generation, such as `exp`, from leaking into subsequent tokens.
+
+- **bcrypt**
+  - Fixed `hash` on Windows.
+  - Returns an empty string (`""`) instead of `NULL` when hashing fails.
+
+- **mariadb**
+  - Fixed heap corruption caused by returning non-runtime strings, including error messages and row values.
+
+---
+
+## Package Author Notes
+
+C files linked into a Zen program can use the runtime's memory functions directly. No header file is required; declare the functions you need:
+
+```c
+char *zen_string_new(const char *s);
+char *zen_string_new_len(const char *s, size_t len);
+char *zen_string_alloc(size_t len);
+void *zen_alloc(size_t size, uint32_t type);
+void zen_retain(void *object);
+void zen_release(void *object);
+```
+
+**Memory management requirements:**
+
+- Return every string to Zen through `zen_string_new`, `zen_string_new_len` or `zen_string_alloc`. Never return strings allocated with `malloc`, `strdup`, string literals or static buffers.
+- Call `zen_retain` and `zen_release` only on runtime-allocated objects, never on memory allocated with `malloc`.
+- `zen_alloc` requires a valid runtime type ID.
+- Objects that own other memory must provide a destroy function.
+- Plain internal buffers can continue using `malloc` and `free`.
