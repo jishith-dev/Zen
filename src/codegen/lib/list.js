@@ -233,7 +233,7 @@ export class ZenList {
       const elementLLVM = this.IRB.getListElementLLVM(generic);
       const tmp = this.IRB.newTemp();
       this.IRB.emitAlloca(tmp, `${elementLLVM}`);
-      if (expr.type === "string" && !expr.isList && expr.isVarRef) {
+      if (expr.type === "string" && !expr.isList && (expr.isVarRef || expr.isListAccess)) {
         this.IRB.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
         this.IRB.emit(`call void @zen_retain(ptr ${expr.ptr})`);
       }

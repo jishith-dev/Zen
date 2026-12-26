@@ -3399,7 +3399,7 @@ entry:
           t = arg.ptr;
         }
 
-        if (arg.isVarRef && (arg.isList || arg.type === "string")) {
+        if ((arg.isVarRef || arg.isListAccess) && (arg.isList || arg.type === "string")) {
           this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
           this.emit(`call void @zen_retain(ptr ${t})`);
         }

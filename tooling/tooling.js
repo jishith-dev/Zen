@@ -775,8 +775,9 @@ export class Compiler {
       ]),
     ];
 
+    linkArgs.push("-Wno-override-module");
+
     if (!this.isWindows) {
-      linkArgs.push("-Wno-override-module");
       linkArgs.push("-lm");
     }
 
