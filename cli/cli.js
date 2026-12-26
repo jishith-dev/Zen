@@ -12,7 +12,6 @@ const VALID_COMMANDS = new Set([
   "ir",
   "ast",
   "tokens",
-  "clean",
   "init",
   "list",
   "whoami",
@@ -74,7 +73,6 @@ const COMPILE_COMMANDS = new Set([
   "ir",
   "ast",
   "tokens",
-  "clean",
 
   "fmt", // format
   "lint", // linter
@@ -86,20 +84,17 @@ const TEST_COMMANDS = new Set(["test"]);
 
 function help() {
   console.log(`
-Zen Programming Language v4.0.0-beta
-
-Imp: Zen v4.0.0-beta is under active development and may contain bugs.
+Zen Programming Language v4.1.0-rc.1
 
 Usage:
   zen <command> [arguments] [options]
 
 Run & Build:
   zen run <file> [-O0|-O1|-O2|-O3]
-  zen build <file> [-O0|-O1|-O2|-O3]
+  zen build <file> [-O0|-O1|-O2|-O3] [-o <dir|name>]
   zen ir <file>
   zen ast <file>
   zen tokens <file>
-  zen clean
 
 Project:
   zen init <project-name> [--bin]
@@ -217,7 +212,7 @@ export class CLI {
         process.exit(0);
       }
 
-      console.log("Zen v4.0.0-beta (latest)");
+      console.log("Zen v4.0.0-rc.1 (latest)");
       process.exit(0);
     }
 

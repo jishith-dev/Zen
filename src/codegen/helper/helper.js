@@ -32,6 +32,19 @@ const AST_KINDS = new Set([
 ]);
 
 export class IRBuilder {
+
+  static tmpDir = null;
+
+  getTmpDir() {
+    if (!IRBuilder.tmpDir) {
+      IRBuilder.tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "zen-"));
+      process.on("exit", () =>
+        fs.rmSync(IRBuilder.tmpDir, { recursive: true, force: true }),
+      );
+    }
+    return IRBuilder.tmpDir;
+  }
+
   constructor(moduleName) {
     this.globals = [];
     this.locals = [];
@@ -676,9 +689,8 @@ export class IRBuilder {
   }
 
   newTemp() {
-    return `%t${
-      this.getActiveFunction() ? this.funcTempCounter++ : this.tempCount++
-    }`;
+    return `%t${this.getActiveFunction() ? this.funcTempCounter++ : this.tempCount++
+      }`;
   }
 
   newGlobalTemp() {
@@ -1682,7 +1694,7 @@ export class IRBuilder {
 
       this.globals.push(
         `${globalName} = private unnamed_addr constant ` +
-          `[${len} x i8] c"${escaped}\\00"`,
+        `[${len} x i8] c"${escaped}\\00"`,
       );
 
       // cache ONLY global data
@@ -2491,7 +2503,7 @@ entry:
 
       length: 0,
 
-      *[Symbol.iterator]() {},
+      *[Symbol.iterator]() { },
     };
   }
 
@@ -3387,7 +3399,7 @@ entry:
           t = arg.ptr;
         }
 
-        if (arg.isVarRef && (arg.isList || arg.type === "string")) {
+        if ((arg.isVarRef || arg.isListAccess) && (arg.isList || arg.type === "string")) {
           this.declareOneTime("zen_retain", "declare void @zen_retain(ptr)");
           this.emit(`call void @zen_retain(ptr ${t})`);
         }
@@ -4101,6 +4113,35 @@ entry:
         };
         node.operator = "=";
       }
+    } else if (node.type === "ARRAY_ACCESS" && COMPOUND_OPERATORS.includes(node.operator)) {
+      const hasSideEffect = (n) =>
+        !!n && typeof n === "object" &&
+        (n.type === "CALL" ||
+          (n.type === "MEMBER_ACCESS" && !!n.args) ||
+          (n.type === "UNARY_EXPRESSION" && ["++", "--"].includes(n.operator)) ||
+          Object.values(n).some(hasSideEffect));
+
+      if (hasSideEffect(node.array) || hasSideEffect(node.index)) {
+        this.emitError(
+          "SyntaxError",
+          `'${node.operator}' cannot be used when the index has a call or ++/--; store it in a variable first`,
+          node,
+        );
+      }
+
+      node.value = {
+        type: "BINARY_EXPRESSION",
+        operator: node.operator[0],
+        left: {
+          type: "ARRAY_ACCESS",
+          array: node.array,
+          index: node.index,
+          line: node.line,
+          column: node.column,
+        },
+        right: node.value,
+      };
+      node.operator = "=";
     }
 
     return node;
@@ -4942,8 +4983,7 @@ entry:
 
     this.declareOneTime(
       fnName,
-      `declare ${llvmReturn} @${fnName}(${
-        callArgs.length ? callArgs.map((a) => a.split(" ")[0]).join(", ") : ""
+      `declare ${llvmReturn} @${fnName}(${callArgs.length ? callArgs.map((a) => a.split(" ")[0]).join(", ") : ""
       })`,
     );
 
@@ -5833,10 +5873,10 @@ entry:
 
         this.emit(
           `call void @llvm.memcpy.p0.p0.i64(` +
-            `ptr ${fieldPtr}, ` +
-            `ptr ${nestedValuePtr}, ` +
-            `i64 ${this.sizeOf(field.type)}, ` +
-            `i1 false)`,
+          `ptr ${fieldPtr}, ` +
+          `ptr ${nestedValuePtr}, ` +
+          `i64 ${this.sizeOf(field.type)}, ` +
+          `i1 false)`,
         );
 
         continue;
@@ -5861,10 +5901,10 @@ entry:
 
         this.emit(
           `call void @llvm.memcpy.p0.p0.i64(` +
-            `ptr ${fieldPtr}, ` +
-            `ptr ${expr.ptr}, ` +
-            `i64 ${size}, ` +
-            `i1 false)`,
+          `ptr ${fieldPtr}, ` +
+          `ptr ${expr.ptr}, ` +
+          `i64 ${size}, ` +
+          `i1 false)`,
         );
 
         continue;

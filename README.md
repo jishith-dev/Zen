@@ -4,9 +4,9 @@
 
 **Statically typed · AOT compiled · LLVM backend**
 <br>
-**Version 4.0.0-beta · Beta · December 2026**
+**Version 4.0.0-rc.1 · December 2026**
 
-![Version](https://img.shields.io/badge/version-4.0.0--beta-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-4.0.0--rc.1-blue?style=for-the-badge)
 ![Status](https://img.shields.io/badge/status-beta-yellow?style=for-the-badge)
 ![Released](https://img.shields.io/badge/released-December%202026-orange?style=for-the-badge)
 ![LLVM](https://img.shields.io/badge/LLVM-20%2B-purple?style=for-the-badge)
@@ -16,8 +16,8 @@
 ![Windows](https://img.shields.io/badge/Windows-Git%20Bash%20%7C%20CMD%20%7C%20PowerShell-0078D6?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTIgMy41IDEwLjUgMi4zdjguMkgyek0xMS41IDIuMiAyMiAuN3Y5LjhIMTEuNXpNMiAxMS41aDguNXY4LjJMMiAxOC41ek0xMS41IDExLjVIMjJ2OS44bC0xMC41LTEuNXoiLz48L3N2Zz4%3D)
 ![macOS](https://img.shields.io/badge/macOS-Homebrew-000000?style=for-the-badge&logo=apple&logoColor=white)
 
-[![GitHub](https://img.shields.io/badge/GitHub-Jishith--dev%2FZen-181717?style=for-the-badge&logo=github)](https://github.com/Jishith-dev/Zen)
-[![Issues](https://img.shields.io/github/issues/Jishith-dev/Zen?style=for-the-badge&color=red)](https://github.com/Jishith-dev/Zen/issues)
+[![GitHub](https://img.shields.io/badge/GitHub-Jishith--dev%2FZen-181717?style=for-the-badge&logo=github)](https://github.com/jishith-dev/Zen)
+[![Issues](https://img.shields.io/github/issues/jishith-dev/Zen?style=for-the-badge&color=red)](https://github.com/jishith-dev/Zen/issues)
 [![Contact](https://img.shields.io/badge/Contact-jishithmp534%40gmail.com-D14836?style=for-the-badge&logo=gmail&logoColor=white)](mailto:jishithmp534@gmail.com)
 
 </div>
@@ -31,13 +31,13 @@
 **Linux, macOS, Termux**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/jishith-dev/Zen/main/install.ps1 | iex
 ```
 
 On Windows, the installer sets up any missing tools for you. Git is installed with `winget`, while Node.js and the MSYS2 toolchain are placed in `~\.zen-toolchain`. Open a new terminal afterwards.
@@ -45,7 +45,7 @@ On Windows, the installer sets up any missing tools for you. Git is installed wi
 From CMD, run:
 
 ```bat
-powershell -c "irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex"
+powershell -c "irm https://raw.githubusercontent.com/jishith-dev/Zen/main/install.ps1 | iex"
 ```
 
 ### Other ways to install
@@ -53,26 +53,26 @@ powershell -c "irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/instal
 On Windows, `irm ... | iex` can't take options. To pass them, load the installer into a variable first (once per PowerShell session):
 
 ```powershell
-$zen = [scriptblock]::Create((irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1))
+$zen = [scriptblock]::Create((irm https://raw.githubusercontent.com/jishith-dev/Zen/main/install.ps1))
 ```
 
 **Specific version**
 
 ```bash
 # Linux, macOS, Termux
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --tag v4.0.0-beta
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y --tag v4.0.0-rc.1
 ```
 
 ```powershell
 # Windows
-& $zen -Tag v4.0.0-beta
+& $zen -Tag v4.0.0-rc.1
 ```
 
 **From a branch** (latest commit, unpinned, no VERSION check)
 
 ```bash
 # Linux, macOS, Termux
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --branch main
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y --branch main
 ```
 
 ```powershell
@@ -84,7 +84,7 @@ curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | b
 
 ```bash
 # Linux, macOS, Termux (needs write access to the folder)
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --prefix /usr/local
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y --prefix /usr/local
 ```
 
 ```powershell
@@ -95,7 +95,7 @@ curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | b
 **Interactive** (Linux, macOS, Termux only; asks before installing deps or editing your shell rc)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash
 ```
 
 The PowerShell installer is always non-interactive.
@@ -104,7 +104,7 @@ The PowerShell installer is always non-interactive.
 
 ```bash
 # Linux, macOS, Termux
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --force
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y --force
 ```
 
 ```powershell
@@ -116,7 +116,7 @@ curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | b
 
 ```bash
 # Linux, macOS, Termux
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --no-rc-edit
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y --no-rc-edit
 ```
 
 ```powershell
@@ -128,14 +128,14 @@ curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | b
 
 ```bash
 # Linux, macOS, Termux
-git clone https://github.com/Jishith-dev/Zen.git
+git clone https://github.com/jishith-dev/Zen.git
 cd Zen
 ./install.sh -y
 ```
 
 ```powershell
 # Windows (requires Git)
-git clone https://github.com/Jishith-dev/Zen.git
+git clone https://github.com/jishith-dev/Zen.git
 cd Zen
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
@@ -166,8 +166,8 @@ Pass these after `bash -s --` (shell) or after `& $zen` (PowerShell):
 In PowerShell, set a variable before running the installer:
 
 ```powershell
-$env:ZEN_REF = "v4.0.0-beta"
-irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
+$env:ZEN_REF = "v4.0.0-rc.1"
+irm https://raw.githubusercontent.com/jishith-dev/Zen/main/install.ps1 | iex
 ```
 
 ### Requirements
@@ -178,7 +178,7 @@ irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
 
 ## Issues
 
-Found a bug or have an idea? [Open a GitHub issue](https://github.com/Jishith-dev/Zen/issues).
+Found a bug or have an idea? [Open a GitHub issue](https://github.com/jishith-dev/Zen/issues).
 
 ---
 
@@ -228,20 +228,37 @@ The language is designed from the compiler's perspective first. Ease of implemen
 
 ## Version
 
-Current Version: v4.0.0-beta
+Current Version: v4.0.0-rc.1
 
 ---
 
 ### v4.0.0-beta
 
-- Migrated the manual memory model to reference counting (`Ptr` stays manual, since it can't be reference counted)
-- Changed the `extern fn` signature: types only, and a missing return type means `void`
-- Standardized the CLI: `-h` and `-v` replace `--h` and `--v`, `help` is removed, and `version` is kept
-- Added remote URL support for `import`, `run` and `build`
-- Added braceless single-statement bodies for `if`, `else if`, `else`, `while`, `do while` and loops
-- Made semicolons optional
-- Added an official VS Code extension with snippets, auto-completion, syntax highlighting and LSP support
-- Added full Windows support with automatic dependency installation
+- Migrated the manual memory model to reference counting (`Ptr` stays manual, since it can't be reference counted).
+- Changed the `extern fn` signature: types only, and a missing return type means `void`.
+- Standardized the CLI: `-h` and `-v` replace `--h` and `--v`, `help` is removed, and `version` is kept.
+- Added remote URL support for `import`, `run` and `build`.
+- Added braceless single-statement bodies for `if`, `else if`, `else`, `while`, `do while` and loops.
+- Made semicolons optional.
+- Added an official VS Code extension with snippets, auto-completion, syntax highlighting and LSP support.
+- Added full Windows support with automatic dependency installation.
+
+### v4.1.0-rc.1
+
+- Added named parameters to `extern fn` declarations while retaining support for unnamed type-only parameters.
+- Replaced the Windows `matchRegex` implementation with POSIX Extended Regular Expression (ERE) support.
+- Fixed string interpolation involving standalone `${}` expressions.
+- Fixed compound assignment on array elements.
+- Fixed use-after-free issues when pushing list elements into other lists.
+- Improved build output: `zen run` uses a temporary directory, while `zen build` outputs the binary directly to the current directory.
+- Added `-o` support for specifying build output names or directories.
+- Removed the `zen clean` command.
+- Enforced compile-time access restrictions for `private` fields.
+- Fixed link errors involving source files with the same name as imported packages.
+- Fixed `bcrypt` Windows hashing and `mariadb` heap corruption.
+- Updated `jwt` to prevent `signWithOptions` from modifying the caller's payload.
+- Documented C runtime memory functions and native package memory management requirements.
+- Clarified `print` and `screen` formatting behavior.
 
 ---
 
@@ -303,17 +320,17 @@ brew install git node llvm curl pkg-config
 
 Git Bash:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y
 ```
 
 PowerShell:
 ```powershell
-irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/jishith-dev/Zen/main/install.ps1 | iex
 ```
 
 CMD:
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/jishith-dev/Zen/main/install.ps1 | iex"
 ```
 
 The installer downloads Node.js, clang/LLVM, libcurl and OpenSSL into `~/.zen-toolchain` if they are missing. Open a new terminal afterwards; `zen` works in Git Bash, CMD and PowerShell. Executables are built as `.exe`.
@@ -324,20 +341,26 @@ The installer downloads Node.js, clang/LLVM, libcurl and OpenSSL into `~/.zen-to
 
 Zen provides a comprehensive command-line interface for compiling, inspecting, running, testing, package management, and project scaffolding. Running `zen` with no arguments opens the interactive REPL (type `exit()` to quit).
 
+### Breaking Changes
+
+- Removed the `zen clean` command.
+- `zen build` now outputs the compiled binary to the current directory instead of the `build/` directory. Use `-o` to specify a custom output name or directory.
+
 ### Compilation & Development
 
 ```bash
-zen run <file>             # Compile and run program
-zen build <file>           # Build executable binary
+zen run <file>             # Compile and run program (uses temporary build directory)
+zen build <file>           # Build executable binary in the current directory
+zen build <file> -o <path> # Specify output name or directory
 zen ir <file>              # Generate LLVM IR
 zen ast <file>             # Print Abstract Syntax Tree
 zen tokens <file>          # Print lexer tokens
-zen clean                  # Remove build artifacts
-zen fmt <file> [--r]       # Format code 
+zen fmt <file> [--r]       # Format code
 zen lint <file>            # Show errors and warnings
 zen test                   # Run tests
 zen test <package>         # Run an installed package's test.zen
 zen lsp                    # Start the language server (used by editors)
+```
 
 zen run https://example.com/main.zen 
 zen build https://example.com/main.zen
@@ -416,6 +439,35 @@ zen list                          # Browse all available packages
 zen deps                          # Generate dependencies (also detects native/*.o)
 ```
 
+### Native Package Memory Management
+
+C files linked into Zen packages must use Zen's runtime memory functions when returning strings or managing runtime objects.
+
+No header file is required. Declare the functions you need:
+
+```c
+char *zen_string_new(const char *s);
+char *zen_string_new_len(const char *s, size_t len);
+char *zen_string_alloc(size_t len);
+void *zen_alloc(size_t size, uint32_t type);
+void zen_retain(void *object);
+void zen_release(void *object);
+```
+
+**Important requirements:**
+
+- Always return strings to Zen using `zen_string_new`, `zen_string_new_len` or `zen_string_alloc`.
+- Never return strings allocated using `malloc`, `strdup`, string literals or static buffers.
+- Use `zen_retain` and `zen_release` only with runtime-allocated objects.
+- Never pass ordinary `malloc`-allocated memory to Zen's reference-counting functions.
+- `zen_alloc` requires a valid runtime type ID.
+- Objects owning other memory must provide a destroy function.
+- Ordinary internal C buffers can continue using `malloc` and `free`.
+
+> **Warning:** Violating these memory management requirements can cause undefined behavior, heap corruption and application crashes.
+
+---
+
 ### Updating Zen
 
 ```bash
@@ -480,7 +532,7 @@ Build a project into binary:
 
 ```bash
 zen build myapp
-# Creates: ./build/myapp
+# Creates: ./myapp
 ```
 
 Create a new project:
@@ -523,7 +575,8 @@ zen list
 
 ## Notes
 
-- All build artifacts are stored inside the `build/` directory.
+- `zen run` stores temporary build artifacts in a temporary directory.
+- `zen build` outputs the compiled binary to the current directory by default. Use `-o` to specify an output name or directory.
 - Zen compiles to native binaries using LLVM.
 - `zen init <name>` creates a project directory containing a starter `main.zen` file and a `zen.json` project configuration.
 - Each command is designed for development, debugging, and compilation workflows.
@@ -832,7 +885,7 @@ memory.free()
 
 ## Scope of This Specification
 
-Version 4.0.0-beta defines the **stable core** of the language:
+Version 4.0.0-rc.1 defines the **stable core** of the language:
 
 - Lexical structure and token definitions
 - Grammar and core syntax rules (optional semicolons, braceless single-statement bodies)
@@ -1516,7 +1569,7 @@ const_decl
 
 ```zen
 const int MAX = 100
-const string VERSION = "4.0.0-beta"
+const string VERSION = "4.0.0-rc.1"
 ```
 
 ### 4.5 Assignment & Reassignment
@@ -1768,7 +1821,7 @@ extern_function_decl
 - Extra linker flags go in `zen.json` (`flags: []`, for example `-lmariadb`) or via `--link a.o b.o`.
 
 ```zen
-extern fn puts(string text) int
+extern fn puts(string) int // work, because extern support bare type parameters
 extern fn malloc(int size) Ptr
 extern fn free(Ptr memory)
 ```
@@ -3039,14 +3092,17 @@ fn describe(string label, int value) string {
 
 #### External Functions
 
-```
+```text
 extern_function_decl
-  = "extern" "fn" IDENTIFIER "(" type_list? ")" return_type?
+  = "extern" "fn" IDENTIFIER "(" extern_param_list? ")" return_type?
+
+extern_param_list
+  = (type IDENTIFIER? ("," type IDENTIFIER?)*) 
 ```
 
 - Used to call functions implemented outside of ZEN (for example, C libraries).
 - Does not contain a function body.
-- Parameters are written as types only, without names.
+- Parameters can be declared with or without names.
 - If the return type is omitted, the function returns `void`.
 - The compiler emits the function name exactly as written (no name mangling).
 - Supports all valid parameter and return types.
@@ -3056,6 +3112,12 @@ extern_function_decl
 - Extra linker flags go in `zen.json` (`flags: []`, for example `-lmariadb`) or via `--link a.o b.o`.
 
 ```zen
+# Named parameters
+extern fn puts(string message) int
+extern fn malloc(int size) Ptr
+extern fn free(Ptr memory)
+
+# Bare type parameters
 extern fn puts(string) int
 extern fn malloc(int) Ptr
 extern fn free(Ptr)
@@ -7310,24 +7372,24 @@ See [errors.md](errors.md) for all error types.
 #### Linux, macOS, and Android (Termux)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y
 ```
 
 #### Windows
 
 Git Bash:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
+curl -fsSL https://raw.githubusercontent.com/jishith-dev/Zen/main/install.sh | bash -s -- -y
 ```
 
 PowerShell:
 ```powershell
-irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/jishith-dev/Zen/main/install.ps1 | iex
 ```
 
 CMD:
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/jishith-dev/Zen/main/install.ps1 | iex"
 ```
 
 The installer downloads Node.js, clang/LLVM, libcurl and OpenSSL into `~/.zen-toolchain` if they are missing. Open a new terminal afterwards; `zen` works in Git Bash, CMD and PowerShell. Executables are built as `.exe`.
@@ -7336,9 +7398,9 @@ The installer downloads Node.js, clang/LLVM, libcurl and OpenSSL into `~/.zen-to
 
 ### L. Links
 
-- **GitHub**: https://github.com/Jishith-dev/Zen
+- **GitHub**: https://github.com/jishith-dev/Zen
 - Documentation: https://jishith-dev.github.io/zen-doc/
-- Issue Tracker: https://github.com/Jishith-dev/Zen/issues
+- Issue Tracker: https://github.com/jishith-dev/Zen/issues
 
 ---
 
@@ -7360,8 +7422,8 @@ License: MIT
 For bugs, contributions, or discussions:
 
 - Email: jishithmp534@gmail.com
-- GitHub: https://github.com/Jishith-dev/Zen
-- GitHub registry: https://github.com/Jishith-dev/zen-registry
+- GitHub: https://github.com/jishith-dev/Zen
+- GitHub registry: https://github.com/jishith-dev/zen-registry
 
 ---
 
@@ -7394,7 +7456,7 @@ The ZEN style guide recommends:
 
 | Item | Value |
 |---|---|
-| Language Version | 4.0.0-beta |
+| Language Version | 4.0.0-rc.1 |
 | Released | December 2026 |
 | Backend | LLVM |
 | License | MIT |
@@ -7403,7 +7465,7 @@ The ZEN style guide recommends:
 
 ## Disclaimer
 
-This documentation targets **ZEN v4.0.0-beta**.
+This documentation targets **ZEN v4.0.0-rc.1**.
 
 v4 changed the `extern fn` signature and the CLI flags (see [changelog.md](changelog.md)). Apart from these, the syntax stays stable. Future releases will focus on adding new features and APIs while preserving existing syntax whenever possible.
 
@@ -7414,4 +7476,4 @@ As the documentation continues to evolve alongside the language, you may occasio
 - Missing documentation for newer features
 - Documentation inaccuracies or omissions
 
-If you notice anything that does not match the current behavior of ZEN, please report it by [opening an issue](https://github.com/Jishith-dev/Zen/issues). Community feedback helps improve the language, compiler, standard library, tooling, and documentation.
+If you notice anything that does not match the current behavior of ZEN, please report it by [opening an issue](https://github.com/jishith-dev/Zen/issues). Community feedback helps improve the language, compiler, standard library, tooling, and documentation.

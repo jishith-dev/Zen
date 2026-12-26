@@ -2,7 +2,7 @@
 
 Zen is a statically-typed, ahead-of-time compiled programming language. The compiler is written in Node.js and emits LLVM IR. The runtime is written in C and linked into every compiled program.
 
-**Current stable version:** 4.0.0-beta
+**Current stable version:** 4.0.0-rc.1
 **Supported platforms:** Linux, macOS, Android (Termux) and Windows. On Windows, `zen` runs in CMD, PowerShell and Git Bash; the installer needs Git Bash or PowerShell.
 
 ## About this document

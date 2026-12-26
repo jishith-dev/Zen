@@ -287,6 +287,38 @@ static void freeRequestFields(HttpRequest *req) {
   req->requestHeaders = NULL;
 }
 
+static const char *statusText(int status) {
+  switch (status) {
+  case 200: return "OK";
+  case 201: return "Created";
+  case 202: return "Accepted";
+  case 204: return "No Content";
+  case 206: return "Partial Content";
+  case 301: return "Moved Permanently";
+  case 302: return "Found";
+  case 303: return "See Other";
+  case 304: return "Not Modified";
+  case 307: return "Temporary Redirect";
+  case 308: return "Permanent Redirect";
+  case 400: return "Bad Request";
+  case 401: return "Unauthorized";
+  case 403: return "Forbidden";
+  case 404: return "Not Found";
+  case 405: return "Method Not Allowed";
+  case 409: return "Conflict";
+  case 413: return "Content Too Large";
+  case 415: return "Unsupported Media Type";
+  case 422: return "Unprocessable Content";
+  case 429: return "Too Many Requests";
+  case 500: return "Internal Server Error";
+  case 501: return "Not Implemented";
+  case 502: return "Bad Gateway";
+  case 503: return "Service Unavailable";
+  case 504: return "Gateway Timeout";
+  default: return "Unknown";
+  }
+}
+
 static void sendResponse(HttpRequest *req, int statusOverrideOrNeg, const char *contentType,
                          const char *body, size_t bodyLen) {
 
@@ -304,21 +336,21 @@ static void sendResponse(HttpRequest *req, int statusOverrideOrNeg, const char *
   if (!contentType)
     contentType = "text/plain; charset=UTF-8";
 
+  char existing[2];
+  int custom = findHeaderValue(req->headers, req->headersLen, "Content-Type", existing,
+                               sizeof(existing));
+
   char header[RESPONSE_HDR_SIZE];
   int n = snprintf(header, sizeof(header),
                    "HTTP/1.1 %d %s\r\n"
-                   "Content-Type: %s\r\n"
+                   "%s%s%s"
                    "%s"
                    "Content-Length: %zu\r\n"
                    "Connection: close\r\n"
                    "\r\n",
-                   status,
-                   (status >= 200 && status < 300)   ? "OK"
-                   : (status >= 300 && status < 400) ? "Found"
-                   : (status >= 400 && status < 500) ? "Client Error"
-                                                     : "Server Error",
-                   contentType, req->headers, bodyLen);
-
+                   status, statusText(status), custom ? "" : "Content-Type: ",
+                   custom ? "" : contentType, custom ? "" : "\r\n", req->headers, bodyLen);
+  
   if (n > 0 && (size_t)n < sizeof(header)) {
     send(req->clientFd, header, (size_t)n, 0);
   } else {

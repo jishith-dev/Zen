@@ -116,7 +116,7 @@ void zen_release(void *object) {
     atomic_fetch_sub(&zen_live_total, 1);
     atomic_fetch_sub(&zen_live_by_type[h->type], 1);
 #endif
-
+    // if (h->small && zen_cache_n < 0)
     if (h->small && zen_cache_n < ZEN_CACHE_MAX)
       zen_cache[zen_cache_n++] = h;
     else

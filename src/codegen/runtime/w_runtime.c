@@ -22,6 +22,16 @@
 #include <time.h>
 #include <ctype.h>
 
+static UINT zen_old_cp;
+
+static void zen_restore_cp(void) { SetConsoleOutputCP(zen_old_cp); }
+
+__attribute__((constructor)) static void zen_utf8_console(void) {
+  zen_old_cp = GetConsoleOutputCP();
+  SetConsoleOutputCP(CP_UTF8);
+  atexit(zen_restore_cp);
+}
+
 static void zen_error(const char *type, const char *msg) {
   fprintf(stderr, "\033[1;31m[Zen  %s]\n  └── %s\033[0m\n", type, msg);
   exit(1);

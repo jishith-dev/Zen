@@ -170,21 +170,15 @@ export class Expression {
         return part;
       };
 
-      let result = null;
+      let result = { type: "string", value: "" };
 
       for (const part of node.parts) {
-        const exprNode = normalize(part);
-
-        if (!result) {
-          result = exprNode;
-          continue;
-        }
 
         result = {
           type: "BINARY_EXPRESSION",
           left: result,
           operator: "+",
-          right: exprNode,
+          right: normalize(part),
         };
       }
 
@@ -403,7 +397,7 @@ export class Expression {
           const tmp = this.IRB.newTemp();
           this.IRB.emitAlloca(tmp, `${elementLLVM}`);
 
-          if (expr.type === "string" && !expr.isList && expr.isVarRef) {
+          if (expr.type === "string" && !expr.isList && (expr.isVarRef || expr.isListAccess)) {
             this.IRB.declareOneTime(
               "zen_retain",
               "declare void @zen_retain(ptr)",

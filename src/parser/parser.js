@@ -1197,14 +1197,9 @@ export class Parser {
       if (t.type === "Function") {
         name = t.name;
       } else if (isExtern) {
-        if (this.match("IDENTIFIER")) {
-          this.IRB.emitError(
-            "SyntaxError",
-            "extern function parameters must be declared by type only; parameter names are not allowed",
-            this.lineAndColumn(),
-          );
-        }
-        name = `_p${params.length}`;
+        name = this.match("IDENTIFIER")
+          ? this.expect("IDENTIFIER").value
+          : `_p${params.length}`;
       } else {
         name = this.expect("IDENTIFIER").value;
       }

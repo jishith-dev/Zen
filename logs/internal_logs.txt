@@ -1,17 +1,41 @@
-v4.0.0-beta
+ZEN v4.1.0-rc.1
 
-1. Migrated manual to reference counting memory model
-2. changed extern function signature
-   old -> extern fn malloc(int size) Ptr
-          extern fn free(Ptr p) void
-   new -> extern fn malloc(int) Ptr
-          extern fn free(Ptr) [implicit void is taken as void]
-3. standardized cli
-   take out --h and --v and made them -h and -v and removed help. keeps version (because zen version <pkgname> should work)
-4. now supports remote url import and run and build
-5. now support if else if else do while while etc one statement for braceless.
-   eg: if (...) y = 0 else ...
-6. support optional semicolon
-7. made vscode extension for snippets, auto suggestions, syntax highlighter and lsp.
-https://marketplace.visualstudio.com/items?itemName=Jishith-dev.zen-lang
-8. Support full windows support + maximum automatic installation.
+COMPILER (9 DONE)
+
+1. Link error when your file name matches an imported package (heap.zen) — DONE
+2. Writes to private fields aren't rejected — DONE
+3. matchRegex on Windows was a toy regex; it now needs to behave as POSIX ERE — DONE
+4. String interpolation: a lone ${} kept its own type instead of becoming a string (Hello ${} worked) — DONE
+5. print and screen formatting: current behaviour kept and documented; for double precision, pass a C format as the second argument to screen — DONE
+6. Compound assignment on array elements (arr[0] += 5) stored only the right-hand value — DONE
+7. Build output: no more build/ folder; run uses a temp folder, build outputs only the binary (-o for name or folder) — DONE
+8. extern fn parameters can be named (int port) as well as bare types — DONE
+9. Use-after-free when pushing a list element into another list (out.push(a[i]), [a[0]]), which caused heap crashes on Windows — DONE
+
+BREAKING CHANGES
+
+- zen clean removed
+- zen build now writes the binary to the current folder instead of build/
+- Writes to private fields are now compile errors
+- matchRegex on Windows now follows POSIX ERE, so some patterns may match differently
+
+PACKAGES (3 DONE)
+
+1. jwt 1.0.3: signWithOptions no longer writes claims into the caller's payload, so old claims like exp can't leak into later tokens — DONE
+2. bcrypt: hash works on Windows and returns "" instead of NULL on failure — DONE
+3. mariadb: fixed heap corruption from returning non-runtime strings (errors and row values) — DONE
+
+NOTE FOR PACKAGE AUTHORS
+
+C files linked into a Zen program can use the runtime's memory functions. No header is needed; declare what you use:
+
+char *zen_string_new(const char *s);
+char *zen_string_new_len(const char *s, size_t len);
+char *zen_string_alloc(size_t len);
+void *zen_alloc(size_t size, uint32_t type);
+void zen_retain(void *object);
+void zen_release(void *object);
+
+- Return every string to Zen through zen_string_new, zen_string_new_len or zen_string_alloc, never malloc, strdup, literals or static buffers.
+- Call zen_retain and zen_release only on runtime-allocated objects, never on malloc memory.
+- zen_alloc needs a valid runtime type ID, and objects that own other memory need a destroy function. Plain internal buffers can stay on malloc and free.
