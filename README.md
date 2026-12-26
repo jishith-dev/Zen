@@ -243,7 +243,7 @@ Current Version: v4.0.0-rc.1
 - Added an official VS Code extension with snippets, auto-completion, syntax highlighting and LSP support.
 - Added full Windows support with automatic dependency installation.
 
-### v4.1.0-rc.1
+### v4.0.0-rc.1
 
 - Added named parameters to `extern fn` declarations while retaining support for unnamed type-only parameters.
 - Replaced the Windows `matchRegex` implementation with POSIX Extended Regular Expression (ERE) support.
