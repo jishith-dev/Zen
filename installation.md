@@ -52,7 +52,7 @@ You can install a specific release using its Git tag.
 **Linux, macOS and Termux:**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --tag v4.1.0-rc.1
+curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y --tag v4.0.0-rc.1
 ```
 
 **Windows (PowerShell):**
@@ -66,7 +66,7 @@ $zen = [scriptblock]::Create((irm https://raw.githubusercontent.com/Jishith-dev/
 Then execute it with the desired version:
 
 ```powershell
-& $zen -Tag v4.1.0-rc.1
+& $zen -Tag v4.0.0-rc.1
 ```
 
 #### 2. Install from a Branch
@@ -203,14 +203,14 @@ The installers also support environment variables for configuring installation b
 **Example (PowerShell):**
 
 ```powershell
-$env:ZEN_REF = "v4.1.0-rc.1"
+$env:ZEN_REF = "v4.0.0-rc.1"
 irm https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.ps1 | iex
 ```
 
 **Example (Linux, macOS and Termux):**
 
 ```bash
-ZEN_REF=v4.1.0-rc.1 curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
+ZEN_REF=v4.0.0-rc.1 curl -fsSL https://raw.githubusercontent.com/Jishith-dev/Zen/main/install.sh | bash -s -- -y
 ```
 
 ### Requirements
